@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Comprime archivos PDF de forma privada desde tu navegador." />
+    <title>ComprimePDF — compresión privada</title>
+    <style>
+      :root { --ink:#14213d; --muted:#667085; --paper:#fffdf9; --orange:#ff6b35; --orange-deep:#e85522; --navy:#13233f; --line:#e9e4dc; --mint:#c8f3e7; }
+      * { box-sizing:border-box; }
+      body { margin:0; min-height:100vh; color:var(--ink); background:radial-gradient(circle at 8% 8%,#ffe8d8 0 11rem,transparent 25rem),radial-gradient(circle at 94% 86%,#d9f7ef 0 13rem,transparent 29rem),var(--paper); font:16px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      .shell { width:min(1060px, calc(100% - 40px)); margin:auto; }
+      header { display:flex; align-items:center; justify-content:space-between; padding:28px 0 54px; }
+      .brand { display:flex; gap:10px; align-items:center; font-weight:800; font-size:1.1rem; letter-spacing:-.04em; }
+      .mark { display:grid; place-items:center; width:34px; height:34px; border-radius:10px; color:white; background:var(--orange); box-shadow:4px 4px 0 #14213d; }
+      .private { color:var(--muted); font-size:.86rem; display:flex; gap:7px; align-items:center; }
+      .dot { width:8px; height:8px; border-radius:100%; background:#1aaa76; }
+      main { padding-bottom:56px; }
+      .eyebrow { display:inline-flex; align-items:center; gap:8px; border:1px solid #f2c7af; background:#fff6f1; color:#9c3b1e; padding:6px 11px; border-radius:999px; font-size:.78rem; font-weight:800; text-transform:uppercase; letter-spacing:.08em; }
+      h1 { max-width:760px; margin:17px 0 12px; font-size:clamp(2.55rem,7vw,5.4rem); line-height:.98; letter-spacing:-.07em; }
+      .lead { max-width:620px; font-size:1.12rem; color:var(--muted); margin:0 0 35px; }
+      .workspace { display:grid; grid-template-columns:1.4fr .9fr; overflow:hidden; border:1px solid var(--line); border-radius:26px; background:white; box-shadow:0 22px 55px rgba(20,33,61,.10); }
+      .upload { padding:25px; border-right:1px solid var(--line); }
+      .dropzone { min-height:300px; padding:42px 25px; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; border:2px dashed #ccd4df; border-radius:18px; cursor:pointer; transition:.2s ease; }
+      .dropzone:hover,.dropzone.drag { border-color:var(--orange); background:#fff9f6; transform:translateY(-2px); }
+      .file-icon { width:66px; height:78px; position:relative; margin-bottom:17px; border-radius:10px; background:var(--orange); box-shadow:7px 7px 0 #ffd1bf; }
+      .file-icon:after { content:"PDF"; position:absolute; bottom:9px; left:0; right:0; color:white; font-size:.78rem; font-weight:900; letter-spacing:.08em; }
+      .dropzone strong { font-size:1.2rem; letter-spacing:-.03em; }
+      .dropzone p { color:var(--muted); margin:5px 0 18px; }
+      button { border:0; font:inherit; cursor:pointer; }
+      .choose,.compress { color:white; background:var(--navy); border-radius:10px; font-weight:750; padding:12px 18px; transition:transform .15s, background .15s; }
+      .choose:hover,.compress:hover { background:var(--orange); transform:translateY(-1px); }
+      input { display:none; }
+      .settings { padding:30px 27px; background:#fcfcfc; }
+      .settings h2 { margin:0 0 20px; font-size:1.05rem; letter-spacing:-.03em; }
+      .level { display:flex; gap:10px; padding:13px 0; border-top:1px solid var(--line); cursor:pointer; }
+      .level:last-of-type { border-bottom:1px solid var(--line); }
+      .level input { display:block; accent-color:var(--orange); margin-top:4px; }
+      .level b { display:block; font-size:.95rem; }
+      .level small { display:block; color:var(--muted); font-size:.78rem; margin-top:2px; }
+      .notice { margin-top:22px; padding:14px; border-radius:12px; background:var(--mint); font-size:.8rem; color:#125a4a; }
+      .result { display:none; margin-top:18px; padding:16px; gap:12px; align-items:center; justify-content:space-between; border:1px solid #bce9da; background:#f0fff9; border-radius:13px; }
+      .result.show { display:flex; }
+      .result b { display:block; }
+      .result span { font-size:.84rem; color:#28745e; }
+      .download { white-space:nowrap; color:white; background:#16815e; border-radius:9px; padding:10px 13px; font-weight:750; text-decoration:none; }
+      .file-card { display:none; margin-top:16px; padding:13px 15px; border-radius:12px; background:#f4f6f8; text-align:left; align-items:center; gap:11px; }
+      .file-card.show { display:flex; }
+      .file-badge { width:34px; height:38px; display:grid; place-items:center; background:#ffd8c8; border-radius:7px; font-size:.63rem; font-weight:900; color:#a83710; }
+      .file-card strong,.file-card span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      .file-card span { color:var(--muted); font-size:.8rem; }
+      .compress { width:100%; margin-top:20px; background:var(--orange); }
+      .compress:disabled { cursor:not-allowed; background:#c8cdd5; transform:none; }
+      .status { min-height:20px; margin:12px 0 0; color:var(--muted); font-size:.82rem; text-align:center; }
+      footer { padding:4px 0 34px; text-align:center; color:var(--muted); font-size:.82rem; }
+      @media (max-width:720px) { header { padding:20px 0 35px; } .private { font-size:.75rem; } .workspace { grid-template-columns:1fr; } .upload { border-right:0; border-bottom:1px solid var(--line); } .dropzone { min-height:255px; } }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <header><div class="brand"><span class="mark">↓</span>ComprimePDF</div><div class="private"><span class="dot"></span>Procesamiento privado</div></header>
+      <main>
+        <div class="eyebrow">Sin registros · Sin cuentas</div>
+        <h1>Haz que tu PDF pese menos.</h1>
+        <p class="lead">Selecciona un archivo y crea una versión más ligera directamente en tu navegador. Tu documento nunca se carga a un servidor.</p>
+        <section class="workspace" aria-label="Compresor de PDF">
+          <div class="upload">
+            <label id="dropzone" class="dropzone" for="pdf-input">
+              <span class="file-icon" aria-hidden="true"></span>
+              <strong>Arrastra tu PDF aquí</strong>
+              <p>o elígelo desde tu equipo</p>
+              <span class="choose">Seleccionar PDF</span>
+              <input id="pdf-input" type="file" accept="application/pdf,.pdf" />
+            </label>
+            <div id="file-card" class="file-card"><span class="file-badge">PDF</span><div><strong id="file-name"></strong><span id="file-size"></span></div></div>
+            <p id="status" class="status" aria-live="polite"></p>
+          </div>
+          <aside class="settings">
+            <h2>Nivel de compresión</h2>
+            <label class="level"><input type="radio" name="level" value="gentle" checked><span><b>Conservadora</b><small>Optimiza la estructura y conserva el contenido.</small></span></label>
+            <label class="level"><input type="radio" name="level" value="balanced"><span><b>Equilibrada</b><small>Recrea páginas a 150 DPI. Ideal para escaneos.</small></span></label>
+            <label class="level"><input type="radio" name="level" value="strong"><span><b>Fuerte</b><small>Recrea páginas a 100 DPI para el menor tamaño.</small></span></label>
+            <button id="compress" class="compress" type="button" disabled>Comprimir PDF</button>
+            <div class="notice">En los modos Equilibrada y Fuerte el texto puede perder selección o búsqueda. La opción Conservadora lo preserva.</div>
+            <div id="result" class="result"><div><b>PDF comprimido</b><span id="result-info"></span></div><a id="download" class="download" download>Descargar</a></div>
+          </aside>
+        </section>
+      </main>
+      <footer>Tu archivo se procesa localmente y se elimina al cerrar o recargar esta página.</footer>
+    </div>
+    <script type="module">
+      const input = document.querySelector('#pdf-input');
+      const dropzone = document.querySelector('#dropzone');
+      const fileCard = document.querySelector('#file-card');
+      const compress = document.querySelector('#compress');
+      const status = document.querySelector('#status');
+      const result = document.querySelector('#result');
+      const download = document.querySelector('#download');
+      let selectedFile, downloadUrl;
+      const formatSize = bytes => bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+      function setFile(file) {
+        if (!file || (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf'))) { status.textContent = 'Selecciona un archivo PDF válido.'; return; }
+        selectedFile = file; result.classList.remove('show');
+        document.querySelector('#file-name').textContent = file.name;
+        document.querySelector('#file-size').textContent = formatSize(file.size);
+        fileCard.classList.add('show'); compress.disabled = false;
+        status.textContent = 'Archivo listo para comprimir.';
+      }
+      input.addEventListener('change', () => setFile(input.files[0]));
+      ['dragenter','dragover'].forEach(event => dropzone.addEventListener(event, e => { e.preventDefault(); dropzone.classList.add('drag'); }));
+      ['dragleave','drop'].forEach(event => dropzone.addEventListener(event, e => { e.preventDefault(); dropzone.classList.remove('drag'); }));
+      dropzone.addEventListener('drop', e => setFile(e.dataTransfer.files[0]));
+      async function loadLibraries() {
+        const [pdfLib, pdfJs, jsPdf] = await Promise.all([
+          import('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm'),
+          import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs'),
+          import('https://cdn.jsdelivr.net/npm/jspdf@2.5.2/+esm')
+        ]);
+        pdfJs.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+        return { pdfLib, pdfJs, jsPdf };
+      }
+      async function rebuildPdf(buffer, dpi, pdfJs, jsPdf) {
+        const source = await pdfJs.getDocument({ data: new Uint8Array(buffer) }).promise;
+        let output;
+        for (let pageNumber = 1; pageNumber <= source.numPages; pageNumber++) {
+          status.textContent = `Reconstruyendo página ${pageNumber} de ${source.numPages}…`;
+          const page = await source.getPage(pageNumber);
+          const base = page.getViewport({ scale: 1 });
+          const scale = dpi / 72;
+          const viewport = page.getViewport({ scale });
+          const canvas = document.createElement('canvas'); canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+          const context = canvas.getContext('2d', { alpha: false }); context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height);
+          await page.render({ canvasContext: context, viewport }).promise;
+          const orientation = base.width > base.height ? 'landscape' : 'portrait';
+          if (!output) output = new jsPdf.jsPDF({ orientation, unit: 'pt', format: [base.width, base.height], compress: true });
+          else output.addPage([base.width, base.height], orientation);
+          output.addImage(canvas.toDataURL('image/jpeg', dpi <= 100 ? 0.57 : 0.72), 'JPEG', 0, 0, base.width, base.height, undefined, 'FAST');
+        }
+        return output.output('arraybuffer');
+      }
+      compress.addEventListener('click', async () => {
+        if (!selectedFile) return;
+        compress.disabled = true; result.classList.remove('show');
+        try {
+          status.textContent = 'Cargando el motor de compresión…';
+          const { pdfLib, pdfJs, jsPdf } = await loadLibraries();
+          const original = await selectedFile.arrayBuffer();
+          const mode = document.querySelector('input[name="level"]:checked').value;
+          let bytes;
+          if (mode === 'gentle') {
+            status.textContent = 'Optimizando la estructura del PDF…';
+            const doc = await pdfLib.PDFDocument.load(original, { updateMetadata: false, ignoreEncryption: true });
+            bytes = await doc.save({ useObjectStreams: true, addDefaultPage: false, updateFieldAppearances: false });
+          } else bytes = await rebuildPdf(original, mode === 'balanced' ? 150 : 100, pdfJs, jsPdf);
+          const blob = new Blob([bytes], { type: 'application/pdf' });
+          if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+          downloadUrl = URL.createObjectURL(blob);
+          const stem = selectedFile.name.replace(/\.pdf$/i, '');
+          download.href = downloadUrl; download.download = `${stem}-comprimido.pdf`;
+          const change = ((1 - blob.size / selectedFile.size) * 100).toFixed(0);
+          document.querySelector('#result-info').textContent = `${formatSize(selectedFile.size)} → ${formatSize(blob.size)} (${change >= 0 ? change : 0}% menos)`;
+          result.classList.add('show'); status.textContent = 'Listo. Descarga tu PDF comprimido.';
+        } catch (error) {
+          console.error(error); status.textContent = 'No se pudo procesar este PDF. Si está protegido con contraseña, quítala e inténtalo de nuevo.';
+        } finally { compress.disabled = false; }
+      });
+      window.addEventListener('beforeunload', () => downloadUrl && URL.revokeObjectURL(downloadUrl));
+    </script>
+  </body>
+</html>
