@@ -1,6 +1,6 @@
 # FGJE COMPRESS PDF
 
-Aplicación de escritorio para Windows que comprime archivos PDF localmente con Ghostscript. Versión 1.2.0: interfaz de escritorio con menús, elección entre uno o varios archivos, progreso por documento y configuración persistente. Conserva la compresión por lotes, arrastrar y soltar, cancelación e instalador de Windows. Los originales no se modifican y los resultados existentes no se sobrescriben.
+Aplicación de escritorio para Windows que comprime archivos PDF localmente con Ghostscript. Versión 1.2.1: compresión equilibrada de imágenes más efectiva, aviso de reducción mínima, acciones de tabla centradas y limpieza del progreso al editar la lista. Incluye menús, elección entre uno o varios archivos, progreso por documento, configuración persistente, arrastrar y soltar, cancelación e instalador de Windows. Los originales no se modifican y los resultados existentes no se sobrescriben.
 
 ## Estructura
 
@@ -48,9 +48,21 @@ El porcentaje refleja el avance por páginas que informa Ghostscript, con una et
 
 Los resultados usan el sufijo `-comprimido`; si ya existe el nombre se agrega un número. Un error en un PDF no detiene el resto del lote. Los resultados que pesan igual o más se conservan y se marcan **Sin reducción**, con el porcentaje real de aumento cuando corresponda.
 
+Una reducción inferior al 1% se identifica como **Reducción mínima**: el documento se guardó correctamente, pero el ahorro fue pequeño. El 100% de la barra indica que terminó el procesamiento y guardado; el porcentaje de reducción se muestra por separado en los detalles.
+
+Los perfiles tienen estos objetivos:
+
+- **Conservadora:** preajuste de impresión, prioriza calidad y conserva imágenes JPEG cuando puede.
+- **Equilibrada:** imágenes de color y grises a 120 ppp, con recomprensión de fotos JPEG/JPX y compresión adaptativa. Las imágenes monocromas se limitan a 300 ppp.
+- **Fuerte:** imágenes de color y grises a 72 ppp y monocromas a 200 ppp, con mayor compresión de fotos.
+
+Se conserva el texto como texto; no se rasterizan todas las páginas para forzar una reducción. El ahorro depende del contenido: documentos que ya están optimizados pueden reducirse muy poco, y reducir imágenes implica pérdida de detalle. Los parámetros siguen los [controles de pdfwrite de Ghostscript](https://ghostscript.readthedocs.io/en/gs10.08.0/VectorDevices.html#distiller-parameters).
+
 **Cancelar** detiene el proceso actual y elimina su salida incompleta. Los archivos ya terminados se conservan y los pendientes se pueden reanudar. Cerrar la ventana durante una compresión también cancela el proceso y limpia la salida incompleta antes de salir.
 
 Los controles para comprimir y cancelar permanecen visibles aunque se desplace la lista. **Quitar** y **Archivo → Limpiar lista** retiran filas sin borrar archivos del disco. Para volver a comprimir un archivo terminado con otro nivel, quitarlo de la lista y agregarlo nuevamente. La configuración y la selección quedan bloqueadas mientras se procesa un trabajo. **Archivo → Salir** cancela y limpia una compresión en curso antes de cerrar.
+
+Al quitar documentos, limpiar la lista o agregar nuevos PDFs se reinician la barra general, su porcentaje y el resumen anterior. Las filas terminadas que permanezcan en la lista conservan su estado de guardado. Al retirar el último documento se vuelve a la elección entre uno o varios archivos.
 
 ## Generar el instalador de Windows
 
@@ -60,7 +72,7 @@ Desde PowerShell en la raíz del proyecto:
 ./scripts/build-installer.ps1
 ```
 
-El script publica la aplicación y genera `artifacts/FGJE-Compress-PDF-Setup-1.2.0.exe`. Si no encuentra Inno Setup 7 o 6, descarga la versión 7.1.1 desde su publicación oficial, comprueba su firma digital e instala el compilador en modo portátil dentro de `.build-tools/`. La primera ejecución necesita Internet. También se puede indicar un compilador existente mediante `-CompilerPath 'C:/ruta/ISCC.exe'`, o usar `-SkipPublish` para empaquetar una publicación ya generada.
+El script publica la aplicación y genera `artifacts/FGJE-Compress-PDF-Setup-1.2.1.exe`. Si no encuentra Inno Setup 7 o 6, descarga la versión 7.1.1 desde su publicación oficial, comprueba su firma digital e instala el compilador en modo portátil dentro de `.build-tools/`. La primera ejecución necesita Internet. También se puede indicar un compilador existente mediante `-CompilerPath 'C:/ruta/ISCC.exe'`, o usar `-SkipPublish` para empaquetar una publicación ya generada.
 
 El instalador está en español e instala para el usuario actual en `%LOCALAPPDATA%/Programs/FGJE Compress PDF`. Crea un acceso en el menú Inicio, ofrece un acceso opcional en el escritorio y registra la desinstalación en **Aplicaciones instaladas** de Windows. No requiere instalar .NET por separado. Ghostscript se instala desde el botón de la aplicación, con su propio asistente y permisos.
 
@@ -72,6 +84,8 @@ dotnet run --project tests/ComprimePDF.Tests.csproj
 ```
 
 La primera orden requiere Ghostscript instalado. Comprueba los tres perfiles y el progreso por páginas con un PDF real; verifica nombres únicos, preservación de originales, resultados mayores, errores, cancelación, reanudación, elección del modo, configuración persistente y controles WPF. Para los fallos y la cancelación utiliza un proceso de prueba controlado. Genera PDFs de prueba y capturas de inicio, selección de modo, configuración y compresión a distintos tamaños en `artifacts/verification-.../`.
+
+También compara el preajuste anterior con los perfiles nuevos usando un PDF sintético con una imagen JPEG de 150 ppp, verifica que el texto siga siendo seleccionable y mide el centrado de **Ver** dentro de cada fila. Comprueba el reinicio del progreso después de quitar, agregar y limpiar documentos.
 
 La segunda orden instala y desinstala una copia en `artifacts/install-smoke`, sin crear accesos directos. Verifica el ejecutable, los avisos de terceros y el registro de desinstalación. Se detiene si ya existe una instalación de la aplicación para el usuario o si el directorio de prueba ya existe; deja los logs en `artifacts/`.
 

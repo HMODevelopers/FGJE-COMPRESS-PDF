@@ -31,6 +31,7 @@ internal static class Program
                 Directory.CreateDirectory(RunDirectory);
                 await TestService();
                 await TestRealGhostscript();
+                await TestImageCompression();
                 await TestSettingsAndModeDialogs();
                 await TestWindow();
                 Console.WriteLine($"PASS: {_checks} comprobaciones. Evidencia: {RunDirectory}");
@@ -103,6 +104,12 @@ internal static class Program
         Check(File.Exists(large.OutputPath), "Larger output remains available to inspect");
         var equal = await service.CompressAsync(Input("igual.pdf", "EQUAL"), destination, "/ebook", default);
         Check(!equal.HasReduction && equal.ChangePercent == 0 && equal.Summary.Contains("sin reducción"), "Equal output is reported honestly");
+        var tiny = new CompressionResult("minimal.pdf", 1_000_000, 999_000);
+        Check(tiny.HasMinimalReduction && tiny.Status == "Reducción mínima" && tiny.Summary.Contains("ya optimizado"), "A 0.1 percent saving is identified as minimal");
+        var minimalJob = new PdfJob(source, tiny.Before);
+        minimalJob.Complete(tiny);
+        Check(minimalJob.Status == "Reducción mínima" && minimalJob.ProgressPercent == 100, "Minimal saving is distinct from successful storage progress");
+        Check(!new CompressionResult("normal.pdf", 1_000_000, 990_000).HasMinimalReduction, "One percent saving is the boundary for a minimal reduction");
 
         var failed = Input("fallo.pdf", "FAIL");
         await Throws<InvalidOperationException>(() => service.CompressAsync(failed, destination, "/ebook", default));
@@ -223,12 +230,24 @@ internal static class Program
         compress.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await WaitFor(() => Get(window, "_cancellation") is null);
         Check(window.Jobs.All(job => !job.NeedsProcessing), "Retry processes pending/error/cancelled files");
+        Check(((ProgressBar)window.FindName("BatchProgress")).Value == 100, "Completed batch reaches 100 before queue edits");
         Check(window.Jobs[0].Result!.OutputPath == firstOutput && Directory.GetFiles(destination, "lote-bueno-comprimido*.pdf").Length == 1, "Retry skips previously completed files");
         grid.SelectedItem = window.Jobs[0];
         ((Button)window.FindName("RemoveButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(window.Jobs.Count == 4 && File.Exists(firstOutput), "Removing queue item preserves generated PDF");
+        CheckProgressReset(window, "Removing a selected file");
+        var extra = Input("nuevo-despues-de-quitar.pdf");
+        Invoke(window, "ApplyFileSelection", new object[] { new[] { extra }, true });
+        CheckProgressReset(window, "Adding a new file");
+        compress.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await WaitFor(() => Get(window, "_cancellation") is null);
+        Check(((ProgressBar)window.FindName("BatchProgress")).Value == 100, "New batch finishes before clearing");
         ((MenuItem)window.FindName("ClearButton")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         Check(window.Jobs.Count == 0 && !compress.IsEnabled, "Clearing queue resets action state");
+        CheckProgressReset(window, "Clearing the full list");
+        Check(!((TextBlock)window.FindName("DetailText")).Text.Contains(firstOutput), "Clearing the list removes old result details");
+        await Render(window, "interfaz-lista-limpia.png", 1060, 730);
+        Set(window, "_enginePath", FakeEngine);
         var closingInput = Input("cerrar-durante-compresion.pdf", "SLOW");
         Set(window, "_enginePath", FakeEngine);
         Invoke(window, "ApplyFileSelection", new object[] { new[] { closingInput }, false });
@@ -269,13 +288,134 @@ internal static class Program
             {
                 Check(grid.Columns[1].Visibility == Visibility.Collapsed || grid.Columns[1].ActualWidth >= 80, "Result sizes stay readable or move into the document cell");
                 Check(grid.Columns[3].ActualWidth >= 190, "Per-file progress stays readable in narrow windows");
-                Check(grid.Columns[4].ActualWidth >= 70, "Reveal-file action stays readable in narrow windows");
+                Check(grid.Columns[4].ActualWidth >= 90, "Reveal-file action stays readable in narrow windows");
+                var revealButtons = VisualChildren<Button>(grid).Where(button => button.Name == "RevealFileButton" && button.IsVisible).ToArray();
+                Check(revealButtons.Length > 0, "Table reveal buttons are realized for alignment verification");
+                foreach (var button in revealButtons)
+                {
+                    var cell = Ancestor<DataGridCell>(button)!;
+                    var row = Ancestor<DataGridRow>(button)!;
+                    var pointInRow = button.TranslatePoint(new Point(0, 0), row);
+                    var pointInCell = button.TranslatePoint(new Point(0, 0), cell);
+                    Check(Math.Abs(pointInRow.Y + button.ActualHeight / 2 - row.ActualHeight / 2) <= 1,
+                        "Ver is vertically centered in its document row");
+                    Check(Math.Abs(pointInCell.X + button.ActualWidth / 2 - cell.ActualWidth / 2) <= 1,
+                        "Ver is horizontally centered in its action column");
+                    Check(pointInRow.Y >= 0 && pointInRow.Y + button.ActualHeight <= row.ActualHeight,
+                        "Ver stays inside row bounds");
+                }
             }
             var action = (Button)window.FindName("CompressButton");
             var actionPosition = action.TranslatePoint(new Point(0, 0), content);
             Check(actionPosition.Y >= 0 && actionPosition.Y + action.ActualHeight <= actualHeight, "Compression action stays visible without scrolling");
         }
         window.Hide();
+    }
+
+    private static void CheckProgressReset(MainWindow window, string action)
+    {
+        Check(((ProgressBar)window.FindName("BatchProgress")).Value == 0
+            && ((TextBlock)window.FindName("BatchPercentText")).Text == "0%"
+            && ((Grid)window.FindName("BatchProgressPanel")).Visibility == Visibility.Collapsed,
+            action + " resets and hides the old batch percentage");
+        Check(!((TextBlock)window.FindName("StatusText")).Text.StartsWith("Trabajo terminado"), action + " clears the previous job summary");
+    }
+
+    private static IEnumerable<T> VisualChildren<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            var child = VisualTreeHelper.GetChild(root, index);
+            if (child is T match) yield return match;
+            foreach (var nested in VisualChildren<T>(child)) yield return nested;
+        }
+    }
+    private static T? Ancestor<T>(DependencyObject child) where T : DependencyObject
+    {
+        for (var parent = VisualTreeHelper.GetParent(child); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+            if (parent is T match) return match;
+        return null;
+    }
+
+    private static async Task TestImageCompression()
+    {
+        var engine = CompressionService.FindGhostscript()!;
+        var source = Path.Combine(RunDirectory, "foto-150ppp.pdf");
+        WriteImagePdf(source);
+        var legacy = Path.Combine(RunDirectory, "foto-perfil-anterior.pdf");
+        await RunEngine(engine, "-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pdfwrite", "-dPDFSETTINGS=/ebook", $"-sOutputFile={legacy}", "-f", source);
+        var destination = Path.Combine(RunDirectory, "perfiles-imagen");
+        Directory.CreateDirectory(destination);
+        var service = new CompressionService(engine);
+        var balanced = await service.CompressAsync(source, destination, "/ebook", default);
+        var strong = await service.CompressAsync(source, destination, "/screen", default);
+        var legacySize = new FileInfo(legacy).Length;
+        Console.WriteLine($"BENCHMARK image PDF: original={balanced.Before}, previous ebook={legacySize}, balanced={balanced.After}, strong={strong.After} bytes");
+        Check(balanced.After < legacySize * 0.85, "Balanced improves compression on an already-JPEG PDF versus previous settings");
+        Check(strong.After < balanced.After, "Strong further reduces the controlled image fixture");
+        var textFile = Path.Combine(RunDirectory, "texto-conservado.txt");
+        await RunEngine(engine, "-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=txtwrite", $"-sOutputFile={textFile}", "-f", balanced.OutputPath);
+        var text = await File.ReadAllTextAsync(textFile);
+        Check(text.Contains("FGJE COMPRESSION TEST"), "Balanced retains selectable text instead of rasterizing the document");
+        foreach (var file in new[] { balanced.OutputPath, strong.OutputPath })
+            await RunEngine(engine, "-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=nullpage", "-f", file);
+        Check(true, "Both image profile outputs reopen successfully");
+    }
+
+    private static async Task RunEngine(string engine, params string[] arguments)
+    {
+        var start = new ProcessStartInfo(engine) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        using var process = Process.Start(start)!;
+        var error = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        await Task.WhenAll(error, output);
+        if (process.ExitCode != 0) throw new Exception("Ghostscript: " + await error);
+    }
+
+    private static void WriteImagePdf(string path)
+    {
+        const int width = 1200, height = 1600;
+        var pixels = new byte[width * height * 3];
+        var random = new Random(6421);
+        for (var y = 0; y < height; y++)
+            for (var x = 0; x < width; x++)
+            {
+                var index = (y * width + x) * 3;
+                pixels[index] = (byte)Math.Clamp(40 + x * 170 / width + random.Next(-18, 19), 0, 255);
+                pixels[index + 1] = (byte)Math.Clamp(35 + y * 160 / height + random.Next(-18, 19), 0, 255);
+                pixels[index + 2] = (byte)Math.Clamp(80 + (x + y) * 100 / (width + height) + random.Next(-18, 19), 0, 255);
+            }
+        var bitmap = BitmapSource.Create(width, height, 150, 150, PixelFormats.Rgb24, null, pixels, width * 3);
+        var encoder = new JpegBitmapEncoder { QualityLevel = 95 };
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var jpeg = new MemoryStream();
+        encoder.Save(jpeg);
+        using var file = File.Create(path);
+        var offsets = new List<long> { 0 };
+        void Write(string value) => file.Write(Encoding.ASCII.GetBytes(value));
+        void Add(string value)
+        {
+            offsets.Add(file.Position);
+            Write($"{offsets.Count - 1} 0 obj\n{value}\nendobj\n");
+        }
+        Write("%PDF-1.4\n");
+        Add("<< /Type /Catalog /Pages 2 0 R >>");
+        Add("<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Add("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> /XObject << /Im0 6 0 R >> >> /Contents 5 0 R >>");
+        Add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+        var content = "q 576 0 0 768 18 12 cm /Im0 Do Q\nBT /F1 18 Tf 36 760 Td (FGJE COMPRESSION TEST) Tj ET\n";
+        Add($"<< /Length {content.Length} >>\nstream\n{content}endstream");
+        offsets.Add(file.Position);
+        Write($"6 0 obj\n<< /Type /XObject /Subtype /Image /Width {width} /Height {height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length {jpeg.Length} >>\nstream\n");
+        jpeg.Position = 0;
+        jpeg.CopyTo(file);
+        Write("\nendstream\nendobj\n");
+        var xref = file.Position;
+        Write($"xref\n0 {offsets.Count}\n0000000000 65535 f \n");
+        foreach (var offset in offsets.Skip(1)) Write($"{offset:0000000000} 00000 n \n");
+        Write($"trailer\n<< /Size {offsets.Count} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
     }
 
     private static async Task TestSettingsAndModeDialogs()

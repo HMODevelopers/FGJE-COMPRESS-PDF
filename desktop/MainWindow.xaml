@@ -51,7 +51,15 @@
                   HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#F4E8E0" BorderThickness="0" Background="White" RowBackground="White" AlternatingRowBackground="#FFFBF8"
                   HorizontalScrollBarVisibility="Auto" SelectionChanged="FilesGrid_SelectionChanged" Visibility="Collapsed" RowHeight="76">
           <DataGrid.ColumnHeaderStyle><Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#FFF3EB" /><Setter Property="Foreground" Value="#8B563C" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Padding" Value="12,11" /><Setter Property="BorderThickness" Value="0" /></Style></DataGrid.ColumnHeaderStyle>
-          <DataGrid.CellStyle><Style TargetType="DataGridCell"><Setter Property="BorderThickness" Value="0" /><Setter Property="VerticalContentAlignment" Value="Center" /><Setter Property="Padding" Value="10,6" /><Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#FFF0E5" /><Setter Property="Foreground" Value="{StaticResource Ink}" /></Trigger></Style.Triggers></Style></DataGrid.CellStyle>
+          <DataGrid.CellStyle><Style TargetType="DataGridCell">
+            <Setter Property="BorderThickness" Value="0" /><Setter Property="VerticalContentAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="10,6" />
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridCell">
+              <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                <ContentPresenter ContentSource="Content" VerticalAlignment="Stretch" HorizontalAlignment="Stretch" SnapsToDevicePixels="True" />
+              </Border>
+            </ControlTemplate></Setter.Value></Setter>
+            <Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#FFF0E5" /><Setter Property="Foreground" Value="{StaticResource Ink}" /></Trigger></Style.Triggers>
+          </Style></DataGrid.CellStyle>
           <DataGrid.Columns>
             <DataGridTemplateColumn Header="DOCUMENTO" Width="*" MinWidth="165">
               <DataGridTemplateColumn.CellTemplate><DataTemplate><Grid VerticalAlignment="Center" ToolTip="{Binding InputPath}">
@@ -71,7 +79,12 @@
                 </Grid>
               </StackPanel>
             </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="" Width="70" MinWidth="70"><DataGridTemplateColumn.CellTemplate><DataTemplate><Button Content="Ver" Style="{StaticResource SecondaryButton}" Padding="9,6" FontSize="11" IsEnabled="{Binding CanReveal}" Click="RevealButton_Click" VerticalAlignment="Center" /></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+            <DataGridTemplateColumn Header="ACCIÓN" Width="90" MinWidth="90" CanUserResize="False">
+              <DataGridTemplateColumn.HeaderStyle><Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#FFF3EB" /><Setter Property="Foreground" Value="#8B563C" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Padding" Value="0,11" /><Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="BorderThickness" Value="0" /></Style></DataGridTemplateColumn.HeaderStyle>
+              <DataGridTemplateColumn.CellTemplate><DataTemplate><Grid>
+                <Button x:Name="RevealFileButton" Content="Ver" Width="56" Height="30" Style="{StaticResource SecondaryButton}" Padding="0" FontSize="11" IsEnabled="{Binding CanReveal}" Click="RevealButton_Click" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Grid></DataTemplate></DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
           </DataGrid.Columns>
         </DataGrid>
         <ScrollViewer x:Name="EmptyState" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

@@ -52,9 +52,9 @@ public sealed class PdfJob(string inputPath, long size) : INotifyPropertyChanged
     public void Complete(CompressionResult result)
     {
         Result = result;
-        SetStatus(result.HasReduction ? "Comprimido" : "Sin reducción", result.Summary);
+        SetStatus(result.Status, result.Summary);
         ProgressPercent = 100;
-        ProgressStage = result.HasReduction ? "Guardado" : "Guardado · sin reducción";
+        ProgressStage = !result.HasReduction ? "Guardado · sin reducción" : result.HasMinimalReduction ? "Guardado · reducción mínima" : "Guardado";
         NotifyProgress();
         Notify(nameof(CanReveal));
         Notify(nameof(OutputSize));

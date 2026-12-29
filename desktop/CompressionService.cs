@@ -9,9 +9,12 @@ public sealed record CompressionProgress(int? Percent, string Stage);
 public sealed record CompressionResult(string OutputPath, long Before, long After)
 {
     public bool HasReduction => After < Before;
+    public bool HasMinimalReduction => HasReduction && -ChangePercent < 1;
+    public string Status => !HasReduction ? "Sin reducción" : HasMinimalReduction ? "Reducción mínima" : "Comprimido";
     public double ChangePercent => Before == 0 ? 0 : (After - Before) * 100d / Before;
     public string Summary => HasReduction
         ? $"{FormatSize(Before)} → {FormatSize(After)} ({-ChangePercent:F1}% menos)"
+            + (HasMinimalReduction ? ". Reducción mínima: el PDF puede estar ya optimizado. Prueba Fuerte si aceptas menor calidad de imagen." : "")
         : After == Before
             ? $"{FormatSize(After)} · sin reducción"
             : $"{FormatSize(Before)} → {FormatSize(After)} ({ChangePercent:F1}% más). Conviene conservar el original.";
@@ -46,9 +49,11 @@ public sealed class CompressionService(string enginePath)
             {
                 "-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pdfwrite",
                 "-dCompatibilityLevel=1.4", $"-dPDFSETTINGS={profile}",
-                "-dDetectDuplicateImages=true", "-dCompressFonts=true", $"-sOutputFile={output}",
-                "-f", Path.GetFullPath(inputPath)
+                "-dDetectDuplicateImages=true", "-dCompressFonts=true", "-dCompressStreams=true", $"-sOutputFile={output}"
             }) start.ArgumentList.Add(argument);
+            AddProfileOptions(start, profile);
+            start.ArgumentList.Add("-f");
+            start.ArgumentList.Add(Path.GetFullPath(inputPath));
 
             using var process = Process.Start(start) ?? throw new InvalidOperationException("No se pudo iniciar Ghostscript.");
             // Drain both pipes concurrently: large error messages must not block cancellation.
@@ -86,6 +91,30 @@ public sealed class CompressionService(string enginePath)
             // Only delete the file reserved by this operation, never an existing document.
             if (!completed && File.Exists(output)) File.Delete(output);
         }
+    }
+
+    private static void AddProfileOptions(ProcessStartInfo start, string profile)
+    {
+        if (profile == "/printer") return;
+        var resolution = profile == "/ebook" ? 120 : 72;
+        var monoResolution = profile == "/ebook" ? 300 : 200;
+        var qualityFactor = profile == "/ebook" ? "0.85" : "0.95";
+        foreach (var kind in new[] { "Color", "Gray" })
+        {
+            start.ArgumentList.Add($"-dDownsample{kind}Images=true");
+            start.ArgumentList.Add($"-d{kind}ImageDownsampleType=/Bicubic");
+            start.ArgumentList.Add($"-d{kind}ImageResolution={resolution}");
+            start.ArgumentList.Add($"-d{kind}ImageDownsampleThreshold=1.0");
+        }
+        start.ArgumentList.Add("-dDownsampleMonoImages=true");
+        start.ArgumentList.Add($"-dMonoImageResolution={monoResolution}");
+        start.ArgumentList.Add("-dMonoImageDownsampleThreshold=1.0");
+        // Re-encode existing photos too. The automatic filter still preserves suitable graphics losslessly.
+        start.ArgumentList.Add("-dPassThroughJPEGImages=false");
+        start.ArgumentList.Add("-dPassThroughJPXImages=false");
+        start.ArgumentList.Add("-c");
+        var imageOptions = $"<< /QFactor {qualityFactor} /Blend 1 /HSamples [2 1 1 2] /VSamples [2 1 1 2] /Effort 9 >>";
+        start.ArgumentList.Add($"<< /ColorACSImageDict {imageOptions} /GrayACSImageDict {imageOptions} /ColorImageDict {imageOptions} /GrayImageDict {imageOptions} >> setdistillerparams");
     }
 
     private static async Task ReadProgressAsync(StreamReader reader, IProgress<CompressionProgress>? progress)

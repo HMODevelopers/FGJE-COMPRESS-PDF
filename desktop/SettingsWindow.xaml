@@ -9,8 +9,8 @@
           <StackPanel>
             <TextBlock Text="Calidad de compresión" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,18" />
             <RadioButton x:Name="Conservative" GroupName="Quality"><StackPanel><TextBlock Text="Conservadora" FontWeight="SemiBold" /><TextBlock Text="Prioriza la calidad para imprimir." Foreground="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0" /></StackPanel></RadioButton>
-            <RadioButton x:Name="Balanced" GroupName="Quality"><StackPanel><TextBlock Text="Equilibrada" FontWeight="SemiBold" /><TextBlock Text="Balance entre calidad y tamaño." Foreground="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0" /></StackPanel></RadioButton>
-            <RadioButton x:Name="Strong" GroupName="Quality" Margin="0"><StackPanel><TextBlock Text="Fuerte" FontWeight="SemiBold" /><TextBlock Text="Archivos más pequeños; reduce más las imágenes." Foreground="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" /></StackPanel></RadioButton>
+            <RadioButton x:Name="Balanced" GroupName="Quality"><StackPanel><TextBlock Text="Equilibrada" FontWeight="SemiBold" /><TextBlock Text="Reduce y recomprime imágenes a 120 ppp." Foreground="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0" /></StackPanel></RadioButton>
+            <RadioButton x:Name="Strong" GroupName="Quality" Margin="0"><StackPanel><TextBlock Text="Fuerte" FontWeight="SemiBold" /><TextBlock Text="Imágenes a 72 ppp; prioriza el menor tamaño." Foreground="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" /></StackPanel></RadioButton>
           </StackPanel>
         </Border>
         <Border Background="White" CornerRadius="10" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="18" Margin="0,14,0,0">

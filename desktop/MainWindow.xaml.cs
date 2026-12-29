@@ -171,6 +171,7 @@ public partial class MainWindow : Window
             { ignored++; }
         }
         StatusText.Text = $"{added} PDF(s) agregados." + (ignored > 0 ? $" {ignored} omitido(s): duplicados, inaccesibles o con otro formato." : "");
+        if (added > 0) ResetBatchProgress();
         UpdateActions();
     }
 
@@ -192,8 +193,14 @@ public partial class MainWindow : Window
     private void RemoveButton_Click(object sender, RoutedEventArgs e)
     {
         if (IsBusy) return;
-        foreach (var job in FilesGrid.SelectedItems.Cast<PdfJob>().ToArray()) Jobs.Remove(job);
+        var selected = FilesGrid.SelectedItems.Cast<PdfJob>().ToArray();
+        if (selected.Length == 0) return;
+        foreach (var job in selected) Jobs.Remove(job);
+        if (Jobs.Count == 0) _multipleFiles = null;
+        ResetBatchProgress();
+        StatusText.Text = Jobs.Count == 0 ? "Lista vacía. Elige un archivo o varios para empezar." : $"{selected.Length} documento(s) retirados de la lista.";
         UpdateActions();
+        ShowSelectedDetail();
     }
 
     private void ClearButton_Click(object sender, RoutedEventArgs e)
@@ -201,9 +208,17 @@ public partial class MainWindow : Window
         if (IsBusy) return;
         Jobs.Clear();
         _multipleFiles = null;
-        BatchProgressPanel.Visibility = Visibility.Collapsed;
+        ResetBatchProgress();
         StatusText.Text = "Lista vacía. Los archivos guardados se conservan.";
         UpdateActions();
+        ShowSelectedDetail();
+    }
+
+    private void ResetBatchProgress()
+    {
+        BatchProgress.Value = 0;
+        BatchPercentText.Text = "0%";
+        BatchProgressPanel.Visibility = Visibility.Collapsed;
     }
 
     private void FilesGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -236,6 +251,7 @@ public partial class MainWindow : Window
         var service = new CompressionService(_enginePath);
         var completed = 0;
         var warnings = 0;
+        var minimal = 0;
         var errors = 0;
         foreach (var job in pending) job.SetStatus("Pendiente");
         BatchProgress.Value = 0;
@@ -267,6 +283,7 @@ public partial class MainWindow : Window
                     job.Complete(result);
                     completed++;
                     if (!result.HasReduction) warnings++;
+                    else if (result.HasMinimalReduction) minimal++;
                 }
                 catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
                 { job.SetStatus("Cancelado", "Se eliminó la salida incompleta. El original se conserva."); break; }
@@ -281,7 +298,8 @@ public partial class MainWindow : Window
             if (cancellation.IsCancellationRequested)
                 foreach (var job in pending.Where(job => job.Status is "Pendiente" or "Comprimiendo"))
                     job.SetStatus("Cancelado", "Puedes volver a procesar este archivo.");
-            StatusText.Text = $"{(cancellation.IsCancellationRequested ? "Lote cancelado" : "Lote terminado")}. {completed} guardado(s), {warnings} sin reducción, {errors} error(es)."
+            StatusText.Text = $"{(cancellation.IsCancellationRequested ? "Trabajo cancelado" : "Trabajo terminado")}. {completed} guardado(s), {minimal} con reducción mínima, {warnings} sin reducción, {errors} error(es)."
+                + (minimal > 0 ? " Prueba Fuerte si aceptas menor calidad de imagen." : "")
                 + (warnings > 0 ? " Revisa los archivos sin reducción: puede convenir conservar solo el original." : "")
                 + (cancellation.IsCancellationRequested ? " Los archivos ya terminados se conservan; puedes reanudar los pendientes." : "");
             _cancellation = null;
