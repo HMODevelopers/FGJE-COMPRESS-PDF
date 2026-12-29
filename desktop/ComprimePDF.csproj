@@ -7,10 +7,12 @@
     <Nullable>enable</Nullable>
     <AssemblyName>ComprimePDF</AssemblyName>
     <RootNamespace>ComprimePDF</RootNamespace>
-    <Version>1.2.1</Version>
+    <Version>1.3.0</Version>
     <ApplicationIcon>Assets\fgje-compress-pdf.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="PDFsharp" Version="6.2.4" />
+    <Content Include="third_party\*-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="third_party\ghostscript-installer.exe" LogicalName="ComprimePDF.GhostscriptInstaller" />
     <Content Include="third_party\THIRD_PARTY_NOTICES.md">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

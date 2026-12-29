@@ -9,7 +9,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
-internal static class Program
+internal static partial class Program
 {
     private static int _checks;
     private static readonly string RunDirectory = Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "verification-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
@@ -32,8 +32,10 @@ internal static class Program
                 await TestService();
                 await TestRealGhostscript();
                 await TestImageCompression();
+                await TestPageTools();
                 await TestSettingsAndModeDialogs();
                 await TestWindow();
+                await TestPageToolsWindow();
                 Console.WriteLine($"PASS: {_checks} comprobaciones. Evidencia: {RunDirectory}");
                 app.Shutdown(0);
                 app.Dispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
@@ -281,6 +283,12 @@ internal static class Program
         using var file = File.Create(Path.Combine(RunDirectory, name));
         encoder.Save(file);
         Check(actualHeight > 0 && actualHeight <= height && actualWidth > 0 && actualWidth <= width, $"Layout at {width}x{height}");
+        if (window is PdfToolsWindow)
+        {
+            var execute = (Button)window.FindName("RunButton");
+            var executePosition = execute.TranslatePoint(new Point(0, 0), content);
+            Check(executePosition.Y >= 0 && executePosition.Y + execute.ActualHeight <= actualHeight, "Page tool action stays visible without scrolling");
+        }
         if (window is MainWindow)
         {
             var grid = (DataGrid)window.FindName("FilesGrid");

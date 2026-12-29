@@ -119,8 +119,22 @@ public partial class MainWindow : Window
     private void OpenCommand_Executed(object sender, ExecutedRoutedEventArgs e) => PickButton_Click(sender, e);
     private void OpenCommand_CanExecute(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = !IsBusy;
     private void Exit_Click(object sender, RoutedEventArgs e) => Close();
+    private void CompressionTool_Click(object sender, RoutedEventArgs e) => Focus();
+    private void MergePdf_Click(object sender, RoutedEventArgs e) => OpenPageTool(PdfToolMode.Merge);
+    private void SplitPdf_Click(object sender, RoutedEventArgs e) => OpenPageTool(PdfToolMode.Split);
+    private void OpenPageTool(PdfToolMode mode)
+    {
+        if (IsBusy) return;
+        var window = new PdfToolsWindow(mode, _settings.OutputDirectory) { Owner = this };
+        var paths = mode == PdfToolMode.Merge ? Jobs.Select(job => job.InputPath).ToArray()
+            : FilesGrid.SelectedItem is PdfJob selected ? [selected.InputPath]
+            : Jobs.Count == 1 ? [Jobs[0].InputPath] : Array.Empty<string>();
+        var existing = paths.Where(File.Exists).ToArray();
+        if (existing.Length > 0) window.Loaded += async (_, _) => await window.LoadFilesAsync(existing);
+        window.ShowDialog();
+    }
     private void About_Click(object sender, RoutedEventArgs e) => MessageBox.Show(this,
-        "FGJE COMPRESS PDF\nCompresión local de documentos PDF.\n\nArchivo: abrir uno o varios documentos.\nConfiguración: calidad y carpeta de resultados.\n\nLos originales se conservan.",
+        "FGJE COMPRESS PDF\nCompresión, unión y división local de documentos PDF.\n\nArchivo: abrir uno o varios documentos.\nHerramientas: comprimir, unir y dividir PDF.\nConfiguración: calidad y carpeta de resultados.\n\nLos originales se conservan.",
         "Acerca de", MessageBoxButton.OK, MessageBoxImage.Information);
 
     private void Settings_Click(object sender, RoutedEventArgs e)
@@ -339,6 +353,7 @@ public partial class MainWindow : Window
         SelectionPanel.IsEnabled = !IsBusy;
         EmptyState.IsEnabled = !IsBusy;
         ConfigMenu.IsEnabled = !IsBusy;
+        ToolsMenu.IsEnabled = !IsBusy;
         AddFilesMenuItem.IsEnabled = !IsBusy;
         InstallEngineButton.IsEnabled = !IsBusy;
         RemoveButton.IsEnabled = !IsBusy && FilesGrid.SelectedItems.Count > 0;

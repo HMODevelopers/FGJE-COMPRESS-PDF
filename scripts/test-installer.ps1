@@ -25,12 +25,15 @@ if ($setupProcess.ExitCode -ne 0) { throw "Fallo de instalacion: $($setupProcess
 try {
     if (-not (Test-Path -LiteralPath (Join-Path $testDirectory 'ComprimePDF.exe'))) { throw 'Falta el ejecutable instalado.' }
     if (-not (Test-Path -LiteralPath (Join-Path $testDirectory 'third_party/THIRD_PARTY_NOTICES.md'))) { throw 'Faltan los avisos de terceros.' }
+    foreach ($licenseName in @('PDFsharp-LICENSE.txt', 'Microsoft-Logging-LICENSE.txt', 'Microsoft-DependencyInjection-LICENSE.txt')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $testDirectory "third_party/$licenseName"))) { throw "Falta la licencia $licenseName." }
+    }
     $registration = Get-ItemProperty -LiteralPath $registryPath
     if ($registration.DisplayVersion -ne $version) { throw 'Version incorrecta en Aplicaciones instaladas.' }
     if ([IO.Path]::GetFullPath($registration.InstallLocation).TrimEnd('\') -ne $testDirectory.TrimEnd('\')) {
         throw 'El registro apunta a un destino inesperado.'
     }
-    Write-Host 'PASS: ejecutable, avisos y registro de desinstalacion.'
+    Write-Host 'PASS: ejecutable, avisos, licencias y registro de desinstalacion.'
 }
 finally {
     $uninstaller = Join-Path $testDirectory 'unins000.exe'

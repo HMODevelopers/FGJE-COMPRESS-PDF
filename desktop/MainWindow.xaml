@@ -14,6 +14,12 @@
           <Separator />
           <MenuItem Header="_Salir" Click="Exit_Click" />
         </MenuItem>
+        <MenuItem x:Name="ToolsMenu" Header="_Herramientas">
+          <MenuItem Header="Comprimir PDF" Click="CompressionTool_Click" />
+          <Separator />
+          <MenuItem x:Name="MergePdfMenuItem" Header="Unir PDF…" Click="MergePdf_Click" />
+          <MenuItem x:Name="SplitPdfMenuItem" Header="Dividir PDF…" Click="SplitPdf_Click" />
+        </MenuItem>
         <MenuItem x:Name="ConfigMenu" Header="_Configuración"><MenuItem Header="Calidad y carpeta de resultados…" Click="Settings_Click" /></MenuItem>
         <MenuItem Header="A_yuda">
           <MenuItem x:Name="InstallEngineButton" Header="Instalar motor de compresión…" Click="InstallEngineButton_Click" Visibility="Collapsed" />
