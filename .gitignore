@@ -6,3 +6,7 @@ tools/obj/
 release/
 ghostscript-installer.exe
 desktop/third_party/ghostscript-installer.exe
+tests/bin/
+tests/obj/
+artifacts/
+.build-tools/
