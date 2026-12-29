@@ -1,1 +1,8 @@
 site-source.tar.gz
+desktop/bin/
+desktop/obj/
+tools/bin/
+tools/obj/
+release/
+ghostscript-installer.exe
+desktop/third_party/ghostscript-installer.exe

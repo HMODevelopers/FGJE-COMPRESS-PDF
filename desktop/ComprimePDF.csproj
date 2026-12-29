@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>ComprimePDF</AssemblyName>
+    <RootNamespace>ComprimePDF</RootNamespace>
+    <ApplicationIcon>Assets\fgje-compress-pdf.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="third_party\ghostscript-installer.exe" LogicalName="ComprimePDF.GhostscriptInstaller" />
+    <Content Include="third_party\THIRD_PARTY_NOTICES.md">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <TargetPath>third_party\THIRD_PARTY_NOTICES.md</TargetPath>
+    </Content>
+  </ItemGroup>
+</Project>
