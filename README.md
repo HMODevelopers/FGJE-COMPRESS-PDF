@@ -38,7 +38,7 @@ El ejecutable resultante es `release/ComprimePDF.exe`. El instalador de Ghostscr
 ## Uso
 
 1. Elegir **Un archivo** o **Varios archivos** en la pantalla inicial. **Archivo → Abrir PDF…**, el botón **Abrir PDF…** y `Ctrl+O` preguntan el modo antes de abrir el selector. Un archivo permite elegir un solo PDF y reemplaza el documento de la lista; varios permite agregar documentos al lote sin duplicados.
-2. Abrir **Configuración → Calidad y carpeta de resultados…**, o el botón **Configuración**, para elegir la calidad (conservadora, equilibrada o fuerte) y guardar junto al original o en una carpeta específica. **Guardar configuración** conserva estas preferencias para próximas sesiones en `%LOCALAPPDATA%/ComprimePDF/settings.json`; **Cancelar** descarta los cambios.
+2. Abrir **Configuración → Calidad y carpeta de resultados…** desde el menú superior para elegir la calidad (conservadora, equilibrada o fuerte) y guardar junto al original o en una carpeta específica. **Guardar configuración** conserva estas preferencias para próximas sesiones en `%LOCALAPPDATA%/ComprimePDF/settings.json`; **Cancelar** descarta los cambios.
 3. Pulsar **Comprimir PDF** o **Comprimir (N)**. Cada documento tiene una barra naranja y su porcentaje, además de estado, tamaño original y tamaño resultante. El resumen del lote aparece abajo. En ventanas estrechas los tamaños se muestran debajo del nombre para mantener visible el progreso.
 4. Seleccionar una fila para ver detalles del resultado y pulsar **Ver** para localizar el archivo guardado.
 

@@ -339,7 +339,6 @@ public partial class MainWindow : Window
         SelectionPanel.IsEnabled = !IsBusy;
         EmptyState.IsEnabled = !IsBusy;
         ConfigMenu.IsEnabled = !IsBusy;
-        SettingsButton.IsEnabled = !IsBusy;
         AddFilesMenuItem.IsEnabled = !IsBusy;
         InstallEngineButton.IsEnabled = !IsBusy;
         RemoveButton.IsEnabled = !IsBusy && FilesGrid.SelectedItems.Count > 0;
