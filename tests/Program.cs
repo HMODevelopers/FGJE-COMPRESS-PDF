@@ -35,7 +35,8 @@ internal static partial class Program
                 await TestPageTools();
                 await TestSettingsAndModeDialogs();
                 await TestWindow();
-                await TestPageToolsWindow();
+                await TestPageToolsView();
+                await TestSingleWindowNavigation();
                 Console.WriteLine($"PASS: {_checks} comprobaciones. Evidencia: {RunDirectory}");
                 app.Shutdown(0);
                 app.Dispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
@@ -283,13 +284,15 @@ internal static partial class Program
         using var file = File.Create(Path.Combine(RunDirectory, name));
         encoder.Save(file);
         Check(actualHeight > 0 && actualHeight <= height && actualWidth > 0 && actualWidth <= width, $"Layout at {width}x{height}");
-        if (window is PdfToolsWindow)
+        var pageView = window.Content as PdfToolsView
+            ?? (window is MainWindow main ? ((ContentControl)main.FindName("ToolHost")).Content as PdfToolsView : null);
+        if (pageView is not null)
         {
-            var execute = (Button)window.FindName("RunButton");
+            var execute = (Button)pageView.FindName("RunButton");
             var executePosition = execute.TranslatePoint(new Point(0, 0), content);
             Check(executePosition.Y >= 0 && executePosition.Y + execute.ActualHeight <= actualHeight, "Page tool action stays visible without scrolling");
         }
-        if (window is MainWindow)
+        if (window is MainWindow && pageView is null)
         {
             var grid = (DataGrid)window.FindName("FilesGrid");
             if (grid.Visibility == Visibility.Visible)

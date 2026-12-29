@@ -1,7 +1,6 @@
 using Microsoft.Win32;
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -11,28 +10,29 @@ using System.Windows.Data;
 
 namespace ComprimePDF;
 
-public partial class PdfToolsWindow : Window
+public partial class PdfToolsView : UserControl
 {
     public ObservableCollection<PdfSourceInfo> Inputs { get; } = [];
     public ObservableCollection<PdfToolOutput> Outputs { get; } = [];
     private readonly PdfPageTools _service = new();
-    private PdfToolMode _mode;
+    private readonly PdfToolMode _mode;
     private string? _destination;
     private CancellationTokenSource? _cancellation;
     private bool _initializing = true;
-    private bool _closeWhenFinished;
     private int _generation;
-    private bool IsBusy => _cancellation is not null;
+    public bool IsBusy => _cancellation is not null;
+    public PdfToolMode Mode => _mode;
+    public string? SelectedInputPath => (SourcesGrid.SelectedItem as PdfSourceInfo)?.Path;
+    public bool CanRemoveSelection => !IsBusy && SourcesGrid.SelectedItem is PdfSourceInfo;
+    public event EventHandler? StateChanged;
 
-    public PdfToolsWindow(PdfToolMode mode, string? outputDirectory = null)
+    public PdfToolsView(PdfToolMode mode, string? outputDirectory = null)
     {
         _mode = mode;
         _destination = outputDirectory;
         InitializeComponent();
         DataContext = this;
         _initializing = false;
-        MaxHeight = Math.Max(480, SystemParameters.WorkArea.Height - 30);
-        MaxWidth = Math.Max(540, SystemParameters.WorkArea.Width - 30);
         UpdateUi();
     }
 
@@ -40,7 +40,8 @@ public partial class PdfToolsWindow : Window
     {
         if (IsBusy) return;
         var dialog = new OpenFileDialog { Filter = "Archivos PDF|*.pdf", Multiselect = _mode == PdfToolMode.Merge, Title = _mode == PdfToolMode.Merge ? "Agregar PDFs para unir" : "Elegir PDF para dividir" };
-        if (dialog.ShowDialog(this) == true) _ = LoadFilesAsync(dialog.FileNames);
+        var owner = Window.GetWindow(this);
+        if ((owner is null ? dialog.ShowDialog() : dialog.ShowDialog(owner)) == true) _ = LoadFilesAsync(dialog.FileNames);
     }
 
     public async Task LoadFilesAsync(IEnumerable<string> paths)
@@ -88,24 +89,10 @@ public partial class PdfToolsWindow : Window
         }
     }
 
-    private void MergeMode_Click(object sender, RoutedEventArgs e) => ChangeMode(PdfToolMode.Merge);
-    private void SplitMode_Click(object sender, RoutedEventArgs e) => ChangeMode(PdfToolMode.Split);
-    private void ChangeMode(PdfToolMode mode)
-    {
-        if (IsBusy) return;
-        if (mode == _mode) { UpdateUi(); return; }
-        _mode = mode;
-        if (mode == PdfToolMode.Split && Inputs.Count > 1)
-        {
-            var selected = SourcesGrid.SelectedItem as PdfSourceInfo ?? Inputs[0];
-            Inputs.Clear();
-            Inputs.Add(selected);
-        }
-        if (mode == PdfToolMode.Split && Inputs.Count == 1) RangesText.Text = $"1-{Inputs[0].PageCount}";
-        InvalidateResults();
-        StatusText.Text = mode == PdfToolMode.Merge ? "Ordena los documentos antes de unirlos." : "Elige cómo dividir el documento.";
-        UpdateUi();
-    }
+    public void OpenFilePicker() => Open_Click(this, new RoutedEventArgs());
+    public void RemoveSelection() => Remove_Click(this, new RoutedEventArgs());
+    public void ClearList() => Clear_Click(this, new RoutedEventArgs());
+    public void CancelWork() => Cancel_Click(this, new RoutedEventArgs());
 
     private void Sources_SelectionChanged(object sender, SelectionChangedEventArgs e) { if (!_initializing) UpdateUi(); }
     private void MoveUp_Click(object sender, RoutedEventArgs e) => MoveSelected(-1);
@@ -153,7 +140,8 @@ public partial class PdfToolsWindow : Window
     private void ChooseFolder_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFolderDialog { Title = "Carpeta de resultados", Multiselect = false };
-        if (dialog.ShowDialog(this) != true) return;
+        var owner = Window.GetWindow(this);
+        if ((owner is null ? dialog.ShowDialog() : dialog.ShowDialog(owner)) != true) return;
         _destination = dialog.FolderName;
         InvalidateResults();
         StatusText.Text = "Carpeta de resultados actualizada.";
@@ -228,7 +216,7 @@ public partial class PdfToolsWindow : Window
             foreach (var result in committed) AddOutput(result);
             WorkProgress.IsIndeterminate = false;
             FinishWork();
-            if (Outputs.Count > 0 && !_closeWhenFinished)
+            if (Outputs.Count > 0)
                 _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => ResultsSection.BringIntoView()));
         }
     }
@@ -267,17 +255,14 @@ public partial class PdfToolsWindow : Window
         _cancellation = null;
         CancelButton.Visibility = Visibility.Collapsed;
         UpdateUi();
-        if (_closeWhenFinished) Close();
     }
 
     private void UpdateUi()
     {
         if (_initializing) return;
         var merge = _mode == PdfToolMode.Merge;
-        Title = ToolTitle.Text = merge ? "Unir PDF" : "Dividir PDF";
+        ToolTitle.Text = merge ? "Unir PDF" : "Dividir PDF";
         ToolSubtitle.Text = merge ? "Agrega documentos y usa Subir o Bajar para elegir el orden final." : "Separa tu documento por rangos, por página o en grupos.";
-        MergeModeMenu.IsChecked = merge;
-        SplitModeMenu.IsChecked = !merge;
         MergeOptions.Visibility = merge ? Visibility.Visible : Visibility.Collapsed;
         SplitOptions.Visibility = merge ? Visibility.Collapsed : Visibility.Visible;
         MoveUpButton.Visibility = MoveDownButton.Visibility = merge ? Visibility.Visible : Visibility.Collapsed;
@@ -286,7 +271,7 @@ public partial class PdfToolsWindow : Window
         EmptyText.Visibility = Inputs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         InputSummary.Text = $"{Inputs.Count} documento(s) · {Inputs.Sum(input => (long)input.PageCount)} página(s)";
         OutputFolderText.Text = _destination ?? "Se usará la carpeta del primer documento.";
-        InputActions.IsEnabled = PlanSettings.IsEnabled = AddMenu.IsEnabled = ModeMenu.IsEnabled = !IsBusy;
+        InputActions.IsEnabled = PlanSettings.IsEnabled = !IsBusy;
         SourcesGrid.IsEnabled = !IsBusy;
         SourcesGrid.Height = merge ? 158 : 104;
         var selected = SourcesGrid.SelectedItem as PdfSourceInfo;
@@ -294,7 +279,7 @@ public partial class PdfToolsWindow : Window
         MoveUpButton.IsEnabled = !IsBusy && index > 0;
         MoveDownButton.IsEnabled = !IsBusy && index >= 0 && index < Inputs.Count - 1;
         RemoveButton.IsEnabled = !IsBusy && selected is not null;
-        ClearButton.IsEnabled = ClearMenu.IsEnabled = !IsBusy && Inputs.Count > 0;
+        ClearButton.IsEnabled = !IsBusy && Inputs.Count > 0;
         RangesText.IsEnabled = RangesMode.IsChecked == true;
         GroupSizeText.IsEnabled = GroupsMode.IsChecked == true;
         RunButton.Content = IsBusy ? "Procesando…" : merge ? "Unir PDF" : "Dividir PDF";
@@ -314,31 +299,13 @@ public partial class PdfToolsWindow : Window
             RunButton.IsEnabled = !IsBusy && _destination is not null && Directory.Exists(_destination);
         }
         catch (ArgumentException ex) { PlanText.Text = ex.Message; RunButton.IsEnabled = false; }
-    }
-
-    private void Files_DragOver(object sender, DragEventArgs e)
-    {
-        e.Effects = !IsBusy && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
-        e.Handled = true;
-    }
-    private async void Files_Drop(object sender, DragEventArgs e)
-    {
-        e.Handled = true;
-        if (!IsBusy && e.Data.GetData(DataFormats.FileDrop) is string[] paths) await LoadFilesAsync(paths);
+        StateChanged?.Invoke(this, EventArgs.Empty);
     }
     private void Cancel_Click(object sender, RoutedEventArgs e)
     {
         _cancellation?.Cancel();
         CancelButton.IsEnabled = false;
         StatusText.Text = "Cancelando… Se conservarán los resultados ya guardados.";
-    }
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
-    private void Window_Closing(object? sender, CancelEventArgs e)
-    {
-        if (!IsBusy) return;
-        e.Cancel = true;
-        _closeWhenFinished = true;
-        Cancel_Click(this, new RoutedEventArgs());
     }
     private void Reveal_Click(object sender, RoutedEventArgs e)
     {

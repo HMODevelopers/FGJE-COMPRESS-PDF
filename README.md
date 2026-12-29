@@ -1,6 +1,6 @@
 # FGJE COMPRESS PDF
 
-Aplicación de escritorio para Windows que comprime, une y divide documentos PDF localmente. Versión 1.3.0: menú **Herramientas**, unión con orden de documentos y división por rangos, por página o por grupos. Conserva la compresión equilibrada, el progreso por documento, las preferencias, arrastrar y soltar, la cancelación y el instalador de Windows. Los originales no se modifican y los resultados existentes no se sobrescriben.
+Aplicación de escritorio para Windows que comprime, une y divide documentos PDF localmente. Versión 1.3.1: las tres herramientas comparten la misma ventana y conservan su estado al navegar desde el menú **Herramientas**. Incluye unión con orden de documentos y división por rangos, por página o por grupos. Conserva la compresión equilibrada, el progreso, las preferencias, arrastrar y soltar, la cancelación y el instalador de Windows. Los originales no se modifican y los resultados existentes no se sobrescriben.
 
 ## Estructura
 
@@ -39,6 +39,10 @@ El ejecutable resultante es `release/ComprimePDF.exe`. El instalador de Ghostscr
 
 ## Uso
 
+**Herramientas → Comprimir PDF / Unir PDF / Dividir PDF** cambia el área de trabajo dentro de la ventana principal. No se abren ventanas adicionales para estas operaciones ni se cambia la posición o el tamaño de la aplicación. Cada herramienta mantiene sus documentos, orden, opciones, resultados y porcentaje al cambiar a otra y regresar.
+
+**Archivo → Abrir PDF**, **Quitar selección** y **Limpiar lista**, así como arrastrar archivos, actúan sobre la herramienta que se está viendo. Durante una operación se desactiva la navegación hasta terminar o cancelar. Cerrar la ventana principal cancela el trabajo activo y espera a limpiar la salida incompleta antes de salir.
+
 1. Elegir **Un archivo** o **Varios archivos** en la pantalla inicial. **Archivo → Abrir PDF…**, el botón **Abrir PDF…** y `Ctrl+O` preguntan el modo antes de abrir el selector. Un archivo permite elegir un solo PDF y reemplaza el documento de la lista; varios permite agregar documentos al lote sin duplicados.
 2. Abrir **Configuración → Calidad y carpeta de resultados…** desde el menú superior para elegir la calidad (conservadora, equilibrada o fuerte) y guardar junto al original o en una carpeta específica. **Guardar configuración** conserva estas preferencias para próximas sesiones en `%LOCALAPPDATA%/ComprimePDF/settings.json`; **Cancelar** descarta los cambios.
 3. Pulsar **Comprimir PDF** o **Comprimir (N)**. Cada documento tiene una barra naranja y su porcentaje, además de estado, tamaño original y tamaño resultante. El resumen del lote aparece abajo. En ventanas estrechas los tamaños se muestran debajo del nombre para mantener visible el progreso.
@@ -68,7 +72,7 @@ Al quitar documentos, limpiar la lista o agregar nuevos PDFs se reinician la bar
 
 ## Unir PDF
 
-1. Abrir **Herramientas → Unir PDF…**. Los PDFs de la lista principal se pueden reutilizar en la herramienta.
+1. Seleccionar **Herramientas → Unir PDF**. En la primera visita se pueden reutilizar los PDFs de la herramienta anterior; al volver se conserva la lista propia.
 2. Agregar al menos dos documentos con **Agregar PDFs** o arrastrándolos a la ventana. Se muestran el número de páginas y el tamaño de cada uno.
 3. Seleccionar un documento y usar **Subir** o **Bajar** para elegir el orden. La numeración de la tabla indica el orden final.
 4. Escribir el nombre del resultado y elegir una carpeta. Si no se ha configurado una, se utiliza la del primer documento cargado.
@@ -76,7 +80,7 @@ Al quitar documentos, limpiar la lista o agregar nuevos PDFs se reinician la bar
 
 ## Dividir PDF
 
-Abrir **Herramientas → Dividir PDF…** y seleccionar un solo documento. Si había uno seleccionado en la lista principal, se carga en la herramienta. Elegir una modalidad:
+Seleccionar **Herramientas → Dividir PDF** y elegir un solo documento. En la primera visita se puede cargar el documento seleccionado en la herramienta anterior; al volver se conservan los rangos y resultados propios. Elegir una modalidad:
 
 - **Por rangos:** `1-3, 5, 8-10` crea tres archivos, con esas páginas y en ese orden. Cada rango produce un PDF; no se admiten páginas fuera del documento ni rangos descendentes.
 - **Un PDF por cada página:** crea tantos archivos como páginas tenga el documento.
@@ -84,7 +88,7 @@ Abrir **Herramientas → Dividir PDF…** y seleccionar un solo documento. Si ha
 
 La vista indica cuántos resultados se crearán antes de ejecutar. Los archivos se guardan con nombres como `documento-parte-001-paginas-1-3.pdf`. Si ya existe un resultado, se añade un número.
 
-Ambas herramientas mantienen el color naranja, muestran progreso y permiten cancelar. Un resultado se publica después de guardarlo y verificar sus páginas. Si se cancela una división, se conservan las partes terminadas y se limpia la salida incompleta. Cerrar la herramienta cancela el trabajo en curso antes de salir. **Quitar**, **Limpiar**, reordenar o cambiar las opciones reinicia el progreso y la lista de resultados visibles, sin borrar los archivos ya guardados.
+Ambas herramientas mantienen el color naranja, muestran progreso y permiten cancelar. Un resultado se publica después de guardarlo y verificar sus páginas. Si se cancela una división, se conservan las partes terminadas y se limpia la salida incompleta. Cerrar la ventana principal cancela el trabajo en curso antes de salir. **Quitar**, **Limpiar**, reordenar o cambiar las opciones reinicia el progreso y la lista de resultados visibles, sin borrar los archivos ya guardados.
 
 La unión y división copian las páginas y sus recursos sin aplicar los perfiles de compresión. Se mantienen el contenido de texto, las imágenes y la rotación. Los elementos globales del documento, como marcadores, formularios interactivos y firmas, no tienen garantía de conservación en los archivos nuevos. Esta versión requiere documentos legibles sin contraseña.
 
@@ -96,7 +100,7 @@ Desde PowerShell en la raíz del proyecto:
 ./scripts/build-installer.ps1
 ```
 
-El script publica la aplicación y genera `artifacts/FGJE-Compress-PDF-Setup-1.3.0.exe`. Si no encuentra Inno Setup 7 o 6, descarga la versión 7.1.1 desde su publicación oficial, comprueba su firma digital e instala el compilador en modo portátil dentro de `.build-tools/`. La primera ejecución necesita Internet. También se puede indicar un compilador existente mediante `-CompilerPath 'C:/ruta/ISCC.exe'`, o usar `-SkipPublish` para empaquetar una publicación ya generada.
+El script publica la aplicación y genera `artifacts/FGJE-Compress-PDF-Setup-1.3.1.exe`. Si no encuentra Inno Setup 7 o 6, descarga la versión 7.1.1 desde su publicación oficial, comprueba su firma digital e instala el compilador en modo portátil dentro de `.build-tools/`. La primera ejecución necesita Internet. También se puede indicar un compilador existente mediante `-CompilerPath 'C:/ruta/ISCC.exe'`, o usar `-SkipPublish` para empaquetar una publicación ya generada.
 
 El instalador está en español e instala para el usuario actual en `%LOCALAPPDATA%/Programs/FGJE Compress PDF`. Crea un acceso en el menú Inicio, ofrece un acceso opcional en el escritorio y registra la desinstalación en **Aplicaciones instaladas** de Windows. No requiere instalar .NET por separado. Ghostscript se instala desde el botón de la aplicación, con su propio asistente y permisos.
 
@@ -111,7 +115,7 @@ La primera orden requiere Ghostscript instalado. Comprueba los tres perfiles y e
 
 También compara el preajuste anterior con los perfiles nuevos usando un PDF sintético con una imagen JPEG de 150 ppp, verifica que el texto siga siendo seleccionable y mide el centrado de **Ver** dentro de cada fila. Comprueba el reinicio del progreso después de quitar, agregar y limpiar documentos.
 
-Para unión y división comprueba el orden, los rangos, el número de páginas, la rotación, el texto seleccionable y la igualdad de los datos de imágenes antes y después de las operaciones. Verifica nombres únicos, cancelación, limpieza de temporales, preservación de originales y las ventanas completas, incluyendo los accesos del menú **Herramientas**. Las capturas se guardan como `herramienta-unir...png` y `herramienta-dividir...png` en el directorio de verificación.
+Para unión y división comprueba el orden, los rangos, el número de páginas, la rotación, el texto seleccionable y la igualdad de los datos de imágenes antes y después de las operaciones. Verifica nombres únicos, cancelación, limpieza de temporales y preservación de originales. Las pruebas de navegación comprueban que no se creen ventanas adicionales, se mantenga el identificador de la ventana principal y se conserve el estado de las tres herramientas. También verifican que los comandos compartidos de Archivo operen sobre la vista activa y que el cierre cancele correctamente Unir y Dividir. Las capturas integradas se guardan como `ventana-unica-unir.png` y `ventana-unica-dividir.png` en el directorio de verificación.
 
 La segunda orden instala y desinstala una copia en `artifacts/install-smoke`, sin crear accesos directos. Verifica el ejecutable, los avisos de terceros y el registro de desinstalación. Se detiene si ya existe una instalación de la aplicación para el usuario o si el directorio de prueba ya existe; deja los logs en `artifacts/`.
 

@@ -21,7 +21,10 @@ public partial class MainWindow : Window
     private string? _enginePath;
     private bool _refreshingEngine;
     private bool _closeWhenFinished;
-    private bool IsBusy => _cancellation is not null;
+    private PdfToolsView? _mergeView;
+    private PdfToolsView? _splitView;
+    private PdfToolsView? _activePageTool;
+    private bool IsBusy => _cancellation is not null || _mergeView?.IsBusy == true || _splitView?.IsBusy == true;
 
     public MainWindow() : this(AppSettingsStore.DefaultPath) { }
 
@@ -59,12 +62,19 @@ public partial class MainWindow : Window
         try
         {
             _enginePath = await Task.Run(CompressionService.FindGhostscript);
-            EngineText.Text = _enginePath is null ? "○ Ghostscript requerido" : "● Motor de compresión listo";
-            EngineText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(_enginePath is null ? "#9A6B34" : "#B74E21"));
-            InstallEngineButton.Visibility = _enginePath is null && HasBundledInstaller() ? Visibility.Visible : Visibility.Collapsed;
+            UpdateEngineDisplay();
         }
         catch (Exception ex) { StatusText.Text = $"No se pudo comprobar Ghostscript: {ex.Message}"; }
         finally { _refreshingEngine = false; UpdateActions(); }
+    }
+
+    private void UpdateEngineDisplay()
+    {
+        var pageTool = _activePageTool is not null;
+        EngineText.Text = pageTool ? IsBusy ? "Procesando documentos localmente…" : "● Procesamiento local listo"
+            : _enginePath is null ? "○ Ghostscript requerido" : "● Motor de compresión listo";
+        EngineText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(!pageTool && _enginePath is null ? "#9A6B34" : "#B74E21"));
+        InstallEngineButton.Visibility = !pageTool && _enginePath is null && HasBundledInstaller() ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void InstallEngineButton_Click(object sender, RoutedEventArgs e)
@@ -80,6 +90,7 @@ public partial class MainWindow : Window
     private void PickButton_Click(object sender, RoutedEventArgs e)
     {
         if (IsBusy) return;
+        if (_activePageTool is { } pageTool) { pageTool.OpenFilePicker(); return; }
         if (AskSelectionMode() is { } multiple) ChooseFiles(multiple);
     }
 
@@ -119,19 +130,59 @@ public partial class MainWindow : Window
     private void OpenCommand_Executed(object sender, ExecutedRoutedEventArgs e) => PickButton_Click(sender, e);
     private void OpenCommand_CanExecute(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = !IsBusy;
     private void Exit_Click(object sender, RoutedEventArgs e) => Close();
-    private void CompressionTool_Click(object sender, RoutedEventArgs e) => Focus();
+    private void CompressionTool_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsBusy) return;
+        SelectWorkspace(null);
+    }
     private void MergePdf_Click(object sender, RoutedEventArgs e) => OpenPageTool(PdfToolMode.Merge);
     private void SplitPdf_Click(object sender, RoutedEventArgs e) => OpenPageTool(PdfToolMode.Split);
     private void OpenPageTool(PdfToolMode mode)
     {
         if (IsBusy) return;
-        var window = new PdfToolsWindow(mode, _settings.OutputDirectory) { Owner = this };
-        var paths = mode == PdfToolMode.Merge ? Jobs.Select(job => job.InputPath).ToArray()
+        var previous = _activePageTool;
+        var existingView = mode == PdfToolMode.Merge ? _mergeView : _splitView;
+        var view = existingView ?? new PdfToolsView(mode, _settings.OutputDirectory);
+        if (existingView is null)
+        {
+            if (mode == PdfToolMode.Merge) _mergeView = view; else _splitView = view;
+            view.StateChanged += PageTool_StateChanged;
+        }
+        var paths = mode == PdfToolMode.Merge
+            ? previous is not null ? previous.Inputs.Select(input => input.Path).ToArray() : Jobs.Select(job => job.InputPath).ToArray()
+            : previous?.SelectedInputPath is { } selectedPath ? [selectedPath]
+            : previous?.Inputs.Count == 1 ? [previous.Inputs[0].Path]
             : FilesGrid.SelectedItem is PdfJob selected ? [selected.InputPath]
             : Jobs.Count == 1 ? [Jobs[0].InputPath] : Array.Empty<string>();
-        var existing = paths.Where(File.Exists).ToArray();
-        if (existing.Length > 0) window.Loaded += async (_, _) => await window.LoadFilesAsync(existing);
-        window.ShowDialog();
+        SelectWorkspace(view);
+        if (existingView is null)
+        {
+            var existing = paths.Where(File.Exists).ToArray();
+            if (existing.Length > 0) _ = view.LoadFilesAsync(existing);
+        }
+    }
+
+    private void SelectWorkspace(PdfToolsView? view)
+    {
+        _activePageTool = view;
+        ToolHost.Content = view;
+        ToolHost.Visibility = view is null ? Visibility.Collapsed : Visibility.Visible;
+        var compressionVisibility = view is null ? Visibility.Visible : Visibility.Collapsed;
+        DocumentToolbar.Visibility = DocumentsPanel.Visibility = FooterPanel.Visibility = compressionVisibility;
+        Title = view is null ? "FGJE COMPRESS PDF" : $"FGJE COMPRESS PDF — {(view.Mode == PdfToolMode.Merge ? "Unir PDF" : "Dividir PDF")}";
+        CompressionPdfMenuItem.IsChecked = view is null;
+        MergePdfMenuItem.IsChecked = view?.Mode == PdfToolMode.Merge;
+        SplitPdfMenuItem.IsChecked = view?.Mode == PdfToolMode.Split;
+        UpdateSettingsSummary();
+        UpdateEngineDisplay();
+        UpdateActions();
+    }
+
+    private void PageTool_StateChanged(object? sender, EventArgs e)
+    {
+        UpdateActions();
+        UpdateEngineDisplay();
+        if (_closeWhenFinished && !IsBusy) Close();
     }
     private void About_Click(object sender, RoutedEventArgs e) => MessageBox.Show(this,
         "FGJE COMPRESS PDF\nCompresión, unión y división local de documentos PDF.\n\nArchivo: abrir uno o varios documentos.\nHerramientas: comprimir, unir y dividir PDF.\nConfiguración: calidad y carpeta de resultados.\n\nLos originales se conservan.",
@@ -161,7 +212,8 @@ public partial class MainWindow : Window
 
     private void UpdateSettingsSummary()
     {
-        SettingsSummary.Text = $"{_settings.ProfileName} · {_settings.DestinationLabel}";
+        SettingsSummary.Text = _activePageTool is null ? $"{_settings.ProfileName} · {_settings.DestinationLabel}"
+            : _activePageTool.Mode == PdfToolMode.Merge ? "Unir PDF · procesamiento local" : "Dividir PDF · procesamiento local";
         SettingsSummary.ToolTip = SettingsSummary.Text;
     }
 
@@ -195,10 +247,11 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private void Window_Drop(object sender, DragEventArgs e)
+    private async void Window_Drop(object sender, DragEventArgs e)
     {
         e.Handled = true;
         if (IsBusy || e.Data.GetData(DataFormats.FileDrop) is not string[] paths) return;
+        if (_activePageTool is { } pageTool) { await pageTool.LoadFilesAsync(paths); return; }
         var multiple = _multipleFiles;
         if (multiple is null || (multiple == false && paths.Length > 1)) multiple = AskSelectionMode();
         if (multiple is { } mode) ApplyFileSelection(paths, mode);
@@ -207,6 +260,7 @@ public partial class MainWindow : Window
     private void RemoveButton_Click(object sender, RoutedEventArgs e)
     {
         if (IsBusy) return;
+        if (_activePageTool is { } pageTool) { pageTool.RemoveSelection(); return; }
         var selected = FilesGrid.SelectedItems.Cast<PdfJob>().ToArray();
         if (selected.Length == 0) return;
         foreach (var job in selected) Jobs.Remove(job);
@@ -220,6 +274,7 @@ public partial class MainWindow : Window
     private void ClearButton_Click(object sender, RoutedEventArgs e)
     {
         if (IsBusy) return;
+        if (_activePageTool is { } pageTool) { pageTool.ClearList(); return; }
         Jobs.Clear();
         _multipleFiles = null;
         ResetBatchProgress();
@@ -320,7 +375,7 @@ public partial class MainWindow : Window
             CancelButton.Visibility = Visibility.Collapsed;
             UpdateActions();
             ShowSelectedDetail();
-            if (_closeWhenFinished) Close();
+            if (_closeWhenFinished && !IsBusy) Close();
         }
     }
 
@@ -344,7 +399,9 @@ public partial class MainWindow : Window
         // Wait for the child process to stop and its partial output to be removed.
         e.Cancel = true;
         _closeWhenFinished = true;
-        CancelButton_Click(this, new RoutedEventArgs());
+        if (_cancellation is not null) CancelButton_Click(this, new RoutedEventArgs());
+        if (_mergeView?.IsBusy == true) _mergeView.CancelWork();
+        if (_splitView?.IsBusy == true) _splitView.CancelWork();
     }
 
     private void UpdateActions()
@@ -357,8 +414,9 @@ public partial class MainWindow : Window
         AddFilesMenuItem.IsEnabled = !IsBusy;
         InstallEngineButton.IsEnabled = !IsBusy;
         RemoveButton.IsEnabled = !IsBusy && FilesGrid.SelectedItems.Count > 0;
-        RemoveMenuItem.IsEnabled = RemoveButton.IsEnabled;
-        ClearButton.IsEnabled = !IsBusy && Jobs.Count > 0;
+        RemoveMenuItem.IsEnabled = !IsBusy && (_activePageTool?.CanRemoveSelection ?? FilesGrid.SelectedItems.Count > 0);
+        ClearButton.IsEnabled = !IsBusy && (_activePageTool?.Inputs.Count ?? Jobs.Count) > 0;
+        AddFilesMenuItem.Header = _activePageTool?.Mode == PdfToolMode.Merge ? "_Agregar PDFs…" : "_Abrir PDF…";
         var pending = Jobs.Count(job => job.NeedsProcessing);
         QueueText.Text = $"{Jobs.Count} documento(s) · {pending} pendiente(s)";
         ModeText.Text = _multipleFiles switch { true => "Varios archivos", false => "Un archivo", null => "Documentos" };

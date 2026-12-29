@@ -7,6 +7,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using System.Windows.Interop;
 
 internal static partial class Program
 {
@@ -104,11 +105,12 @@ internal static partial class Program
         Check(originalA.SequenceEqual(File.ReadAllBytes(ToolA)) && originalB.SequenceEqual(File.ReadAllBytes(ToolB)), "All merge and split operations preserve original bytes");
     }
 
-    private static async Task TestPageToolsWindow()
+    private static async Task TestPageToolsView()
     {
         var directory = Path.Combine(ToolsDirectory, "interfaz-resultados");
         Directory.CreateDirectory(directory);
-        var merge = new PdfToolsWindow(PdfToolMode.Merge, directory) { ShowActivated = false, ShowInTaskbar = false };
+        var merge = new PdfToolsView(PdfToolMode.Merge, directory);
+        var mergeHost = TestHost(merge);
         await merge.LoadFilesAsync([ToolA, ToolB, ToolA]);
         Check(merge.Inputs.Count == 2, "Merge window loads PDFs and skips duplicates");
         var grid = (DataGrid)merge.FindName("SourcesGrid");
@@ -116,16 +118,16 @@ internal static partial class Program
         ((Button)merge.FindName("MoveUpButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(merge.Inputs[0].Path == ToolB, "Merge window reorders selected documents");
         ((TextBox)merge.FindName("MergeNameText")).Text = "union-desde-interfaz.pdf";
-        await Render(merge, "herramienta-unir.png", 890, 760);
+        await Render(mergeHost, "herramienta-unir.png", 890, 760);
         var run = (Button)merge.FindName("RunButton");
         Check(run.IsEnabled, "Merge action enabled with two valid documents");
-        merge.Show();
+        mergeHost.Show();
         run.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await WaitFor(() => Get(merge, "_cancellation") is null);
         Check(merge.Outputs.Count == 1 && Widths(merge.Outputs[0].Path).SequenceEqual(Widths(ToolB).Concat(Widths(ToolA))), "Merge window saves documents in its displayed order");
         Check(((ProgressBar)merge.FindName("WorkProgress")).Value == 100 && ((TextBlock)merge.FindName("PercentText")).Text == "100%", "Merge window shows completed storage percentage");
         var saved = merge.Outputs[0].Path;
-        await Render(merge, "herramienta-unir-resultados.png", 890, 760);
+        await Render(mergeHost, "herramienta-unir-resultados.png", 890, 760);
         grid.SelectedItem = merge.Inputs[0];
         ((Button)merge.FindName("RemoveButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(merge.Inputs.Count == 1 && merge.Outputs.Count == 0 && !run.IsEnabled && File.Exists(saved), "Removing merge input resets results without deleting the saved PDF");
@@ -133,21 +135,22 @@ internal static partial class Program
         ((Button)merge.FindName("ClearButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(merge.Inputs.Count == 0, "Clear merge resets input list");
         CheckToolUiReset(merge, "Clear merge");
-        merge.Close();
+        mergeHost.Close();
 
-        var split = new PdfToolsWindow(PdfToolMode.Split, directory) { ShowActivated = false, ShowInTaskbar = false };
+        var split = new PdfToolsView(PdfToolMode.Split, directory);
+        var splitHost = TestHost(split);
         await split.LoadFilesAsync([ToolA, ToolB]);
         Check(split.Inputs.Count == 0, "Split window rejects selecting multiple source documents");
         await split.LoadFilesAsync([ToolA]);
         ((TextBox)split.FindName("RangesText")).Text = "1-2, 3";
-        await Render(split, "herramienta-dividir.png", 890, 800);
+        await Render(splitHost, "herramienta-dividir.png", 890, 800);
         var splitRun = (Button)split.FindName("RunButton");
         Check(splitRun.IsEnabled && ((TextBlock)split.FindName("PlanText")).Text.Contains("2 archivo"), "Split window previews output count for custom ranges");
-        split.Show();
+        splitHost.Show();
         splitRun.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await WaitFor(() => Get(split, "_cancellation") is null);
         Check(split.Outputs.Select(output => output.PageCount).SequenceEqual([2, 1]), "Split window creates selected ranges");
-        await Render(split, "herramienta-dividir-resultados.png", 890, 800);
+        await Render(splitHost, "herramienta-dividir-resultados.png", 890, 800);
         ((TextBox)split.FindName("RangesText")).Text = "0-999";
         Check(!splitRun.IsEnabled && split.Outputs.Count == 0, "Invalid ranges disable execution and clear stale results");
         CheckToolUiReset(split, "Change split ranges");
@@ -166,44 +169,115 @@ internal static partial class Program
         ((Button)split.FindName("ClearButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(split.Inputs.Count == 0, "Clearing split removes the current source");
         CheckToolUiReset(split, "Clear split");
-        split.Close();
-
-        var large = Path.Combine(ToolsDirectory, "cierre-grande.pdf");
-        WriteToolsFixture(large, "Large", 1000, 600);
-        var closeDirectory = Path.Combine(ToolsDirectory, "cierre-ventana");
-        Directory.CreateDirectory(closeDirectory);
-        var closing = new PdfToolsWindow(PdfToolMode.Merge, closeDirectory) { ShowActivated = false, ShowInTaskbar = false };
-        await closing.LoadFilesAsync([large, ToolB]);
-        closing.Show();
-        ((Button)closing.FindName("RunButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Check(Get(closing, "_cancellation") is not null, "Page tool tracks an active operation");
-        closing.Close();
-        await WaitFor(() => Get(closing, "_cancellation") is null);
-        Check(!Directory.GetFiles(closeDirectory, "*.tmp").Any() && closing.Outputs.Count == 0, "Closing the page tool cancels work and cleans incomplete output");
-
-        var main = new MainWindow(Path.Combine(ToolsDirectory, "main-settings.json")) { ShowActivated = false, ShowInTaskbar = false };
-        main.Show();
-        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        foreach (var menuName in new[] { "MergePdfMenuItem", "SplitPdfMenuItem" })
-        {
-            var opened = false;
-            _ = main.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
-            {
-                var tool = Application.Current.Windows.OfType<PdfToolsWindow>().Single(window => window.IsVisible);
-                opened = true;
-                tool.Close();
-            }));
-            ((MenuItem)main.FindName(menuName)).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-            Check(opened, "Main Herramientas menu opens " + menuName);
-        }
-        main.Close();
+        splitHost.Close();
     }
 
-    private static void CheckToolUiReset(PdfToolsWindow window, string action) =>
+    private static Window TestHost(PdfToolsView view) => new()
+    {
+        Content = view, Style = (Style)Application.Current.FindResource(typeof(Window)),
+        ShowActivated = false, ShowInTaskbar = false, Width = 890, Height = 760
+    };
+
+    private static void CheckToolUiReset(PdfToolsView window, string action) =>
         Check(((ProgressBar)window.FindName("WorkProgress")).Value == 0
             && ((TextBlock)window.FindName("PercentText")).Text == "0%"
             && ((Grid)window.FindName("ProgressPanel")).Visibility == Visibility.Collapsed,
             action + " resets progress and percentage");
+
+    private static async Task TestSingleWindowNavigation()
+    {
+        var directory = Path.Combine(ToolsDirectory, "navegacion");
+        Directory.CreateDirectory(directory);
+        var main = new MainWindow(Path.Combine(directory, "settings.json")) { ShowActivated = false, ShowInTaskbar = false };
+        await (Task)Invoke(main, "RefreshEngineStatus")!;
+        Invoke(main, "ApplySettings", new AppSettings { OutputDirectory = directory });
+        main.Show();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Invoke(main, "ApplyFileSelection", new object[] { new[] { ToolA, ToolB }, true });
+        ((Button)main.FindName("CompressButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await WaitFor(() => Get(main, "_cancellation") is null);
+        Check(main.Jobs.All(job => job.Result is not null), "Compression completes before switching tools");
+        var compressionJobs = main.Jobs.ToArray();
+        var compressionResults = main.Jobs.Select(job => job.Result!.OutputPath).ToArray();
+        var handle = new WindowInteropHelper(main).Handle;
+        var geometry = (main.Left, main.Top, main.Width, main.Height);
+        var windows = Application.Current.Windows.Count;
+
+        ((MenuItem)main.FindName("MergePdfMenuItem")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        var host = (ContentControl)main.FindName("ToolHost");
+        var merge = (PdfToolsView)host.Content;
+        await WaitFor(() => !merge.IsBusy);
+        Check(merge.Mode == PdfToolMode.Merge && Window.GetWindow(merge) == main, "Merge is embedded in the existing main window");
+        Check(Application.Current.Windows.Count == windows && new WindowInteropHelper(main).Handle == handle, "Opening Merge creates no additional native window");
+        Check(geometry == (main.Left, main.Top, main.Width, main.Height), "Switching tools preserves window position and size");
+        Check(merge.Inputs.Count == 2 && ((Border)main.FindName("DocumentsPanel")).Visibility == Visibility.Collapsed, "Merge replaces the compression workspace and reuses initial inputs");
+        var grid = (DataGrid)merge.FindName("SourcesGrid");
+        grid.SelectedItem = merge.Inputs[1];
+        ((Button)merge.FindName("MoveUpButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        ((TextBox)merge.FindName("MergeNameText")).Text = "estado-unir.pdf";
+        ((Button)merge.FindName("RunButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await WaitFor(() => !merge.IsBusy);
+        Check(merge.Outputs.Count == 1, "Embedded Merge saves its output");
+        var mergeOutput = merge.Outputs[0].Path;
+        await Render(main, "ventana-unica-unir.png", 1060, 800);
+        main.Show();
+
+        ((MenuItem)main.FindName("SplitPdfMenuItem")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        var split = (PdfToolsView)host.Content;
+        await WaitFor(() => !split.IsBusy);
+        Check(split.Mode == PdfToolMode.Split && Window.GetWindow(split) == main && Application.Current.Windows.Count == windows, "Split uses the same main window without opening another");
+        Check(split.Inputs.Count == 1 && split.Inputs[0].Path == ToolB, "First visit to Split reuses the selected source from Merge");
+        ((TextBox)split.FindName("RangesText")).Text = "1, 2";
+        ((Button)split.FindName("RunButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await WaitFor(() => !split.IsBusy);
+        Check(split.Outputs.Count == 2, "Embedded Split produces the requested parts");
+        var splitOutputs = split.Outputs.Select(output => output.Path).ToArray();
+        await Render(main, "ventana-unica-dividir.png", 1060, 800);
+        main.Show();
+
+        ((MenuItem)main.FindName("CompressionPdfMenuItem")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Check(host.Visibility == Visibility.Collapsed && ((Border)main.FindName("DocumentsPanel")).Visibility == Visibility.Visible, "Compression workspace returns inside the same window");
+        Check(main.Jobs.SequenceEqual(compressionJobs) && main.Jobs.Select(job => job.Result!.OutputPath).SequenceEqual(compressionResults), "Compression retains original rows and completed results during navigation");
+        Check(((ProgressBar)main.FindName("BatchProgress")).Value == 100, "Compression retains its own completed percentage");
+        ((MenuItem)main.FindName("MergePdfMenuItem")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Check(ReferenceEquals(host.Content, merge) && merge.Inputs[0].Path == ToolB, "Merge retains its view instance and document order when returning");
+        Check(((TextBox)merge.FindName("MergeNameText")).Text == "estado-unir.pdf" && merge.Outputs.Single().Path == mergeOutput, "Merge retains the filename and saved result when returning");
+        ((MenuItem)main.FindName("SplitPdfMenuItem")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Check(ReferenceEquals(host.Content, split) && ((TextBox)split.FindName("RangesText")).Text == "1, 2" && split.Outputs.Select(output => output.Path).SequenceEqual(splitOutputs), "Split retains ranges and outputs when returning");
+        ((MenuItem)main.FindName("ClearButton")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Check(split.Inputs.Count == 0 && split.Outputs.Count == 0 && merge.Inputs.Count == 2 && main.Jobs.Count == 2, "Shared File menu clears only the active Split workspace");
+        CheckToolUiReset(split, "Shared File menu Clear");
+        ((MenuItem)main.FindName("MergePdfMenuItem")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        grid.SelectedItem = merge.Inputs[0];
+        ((MenuItem)main.FindName("RemoveMenuItem")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Check(merge.Inputs.Count == 1 && main.Jobs.Count == 2 && File.Exists(mergeOutput), "Shared File menu removes only the active Merge selection");
+        CheckToolUiReset(merge, "Shared File menu Remove");
+        Check(new WindowInteropHelper(main).Handle == handle && Application.Current.Windows.Count == windows, "All navigation keeps a single main window");
+        main.Close();
+
+        var large = Path.Combine(ToolsDirectory, "cierre-grande.pdf");
+        WriteToolsFixture(large, "Large", 1000, 600);
+        foreach (var mode in new[] { PdfToolMode.Merge, PdfToolMode.Split })
+        {
+            var outputDirectory = Path.Combine(ToolsDirectory, "cerrar-" + mode);
+            Directory.CreateDirectory(outputDirectory);
+            var closing = new MainWindow(Path.Combine(outputDirectory, "settings.json")) { ShowActivated = false, ShowInTaskbar = false };
+            Invoke(closing, "ApplySettings", new AppSettings { OutputDirectory = outputDirectory });
+            closing.Show();
+            ((MenuItem)closing.FindName(mode == PdfToolMode.Merge ? "MergePdfMenuItem" : "SplitPdfMenuItem")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            var view = (PdfToolsView)((ContentControl)closing.FindName("ToolHost")).Content;
+            await view.LoadFilesAsync(mode == PdfToolMode.Merge ? [large, ToolB] : [large]);
+            if (mode == PdfToolMode.Split) ((RadioButton)view.FindName("EveryPageMode")).IsChecked = true;
+            ((Button)view.FindName("RunButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(view.IsBusy && !((MenuItem)closing.FindName("ToolsMenu")).IsEnabled, "Navigation is disabled while " + mode + " is running");
+            ((MenuItem)closing.FindName("CompressionPdfMenuItem")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Check(ReferenceEquals(((ContentControl)closing.FindName("ToolHost")).Content, view), "Busy tool cannot be replaced before cancelling or finishing");
+            closing.Close();
+            await WaitFor(() => !view.IsBusy);
+            Check(!closing.IsVisible && !Directory.GetFiles(outputDirectory, "*.tmp").Any(), "Closing main window cancels embedded " + mode + " and cleans temporary output");
+            Check(view.Outputs.All(output => File.Exists(output.Path)), "Closing keeps completed " + mode + " outputs available");
+        }
+    }
 
     private static void CheckToolProgress(ToolProgressRecorder recorder, string label)
     {
