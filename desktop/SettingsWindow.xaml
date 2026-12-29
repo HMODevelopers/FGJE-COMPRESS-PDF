@@ -1,0 +1,35 @@
+<Window x:Class="ComprimePDF.SettingsWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Configuración — FGJE COMPRESS PDF" Style="{StaticResource {x:Type Window}}" Width="560" Height="610" MinWidth="400" MinHeight="350" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Grid><Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="26">
+        <TextBlock Text="Configuración" FontSize="26" FontWeight="SemiBold" />
+        <TextBlock Text="Ajusta la calidad y dónde se guardan tus documentos." Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,7,0,23" />
+        <Border Background="White" CornerRadius="10" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="18">
+          <StackPanel>
+            <TextBlock Text="Calidad de compresión" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,18" />
+            <RadioButton x:Name="Conservative" GroupName="Quality"><StackPanel><TextBlock Text="Conservadora" FontWeight="SemiBold" /><TextBlock Text="Prioriza la calidad para imprimir." Foreground="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0" /></StackPanel></RadioButton>
+            <RadioButton x:Name="Balanced" GroupName="Quality"><StackPanel><TextBlock Text="Equilibrada" FontWeight="SemiBold" /><TextBlock Text="Balance entre calidad y tamaño." Foreground="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0" /></StackPanel></RadioButton>
+            <RadioButton x:Name="Strong" GroupName="Quality" Margin="0"><StackPanel><TextBlock Text="Fuerte" FontWeight="SemiBold" /><TextBlock Text="Archivos más pequeños; reduce más las imágenes." Foreground="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" /></StackPanel></RadioButton>
+          </StackPanel>
+        </Border>
+        <Border Background="White" CornerRadius="10" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="18" Margin="0,14,0,0">
+          <StackPanel>
+            <TextBlock Text="Guardar resultados en" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,18" />
+            <RadioButton x:Name="OriginalDestination" GroupName="Destination" Content="Junto a cada archivo original" Checked="Destination_Changed" />
+            <RadioButton x:Name="CustomDestination" GroupName="Destination" Content="Una carpeta específica" Checked="Destination_Changed" Margin="0,0,0,10" />
+            <Button Content="Elegir carpeta…" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Click="ChooseFolder_Click" Padding="12,7" />
+            <TextBlock x:Name="DestinationText" Foreground="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0" />
+          </StackPanel>
+        </Border>
+        <TextBlock x:Name="ValidationText" Foreground="#AD471F" TextWrapping="Wrap" Margin="0,12,0,0" />
+      </StackPanel>
+    </ScrollViewer>
+    <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="26,16">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button Content="Cancelar" IsCancel="True" Style="{StaticResource SecondaryButton}" Margin="0,0,10,0" />
+        <Button x:Name="SaveButton" Content="Guardar configuración" IsDefault="True" Click="Save_Click" />
+      </StackPanel>
+    </Border>
+  </Grid>
+</Window>

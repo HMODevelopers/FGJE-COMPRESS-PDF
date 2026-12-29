@@ -1,0 +1,14 @@
+<Window x:Class="ComprimePDF.SelectionModeWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Abrir documentos" Style="{StaticResource {x:Type Window}}" Width="500" Height="315" MinWidth="400" MinHeight="280" WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="NoResize">
+  <Grid Margin="26"><Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+    <StackPanel VerticalAlignment="Center">
+      <TextBlock Text="¿Un archivo o varios?" FontSize="24" FontWeight="SemiBold" HorizontalAlignment="Center" />
+      <TextBlock Text="Selecciona el tipo de trabajo que vas a realizar." Foreground="{StaticResource Muted}" TextAlignment="Center" Margin="0,8,0,22" />
+      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+        <Button x:Name="SingleButton" Content="Un archivo" Click="Single_Click" Style="{StaticResource SecondaryButton}" Height="60" Margin="0,0,7,0" />
+        <Button x:Name="MultipleButton" Grid.Column="1" Content="Varios archivos" Click="Multiple_Click" Height="60" Margin="7,0,0,0" />
+      </Grid>
+    </StackPanel>
+    <Button Grid.Row="1" Content="Cancelar" IsCancel="True" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Right" Margin="0,18,0,0" />
+  </Grid>
+</Window>

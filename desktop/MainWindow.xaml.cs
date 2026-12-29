@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Input;
 
 namespace ComprimePDF;
 
@@ -14,16 +15,24 @@ public partial class MainWindow : Window
 {
     public ObservableCollection<PdfJob> Jobs { get; } = [];
     private CancellationTokenSource? _cancellation;
-    private string? _destination;
+    private AppSettings _settings;
+    private readonly string _settingsPath;
+    private bool? _multipleFiles;
     private string? _enginePath;
     private bool _refreshingEngine;
     private bool _closeWhenFinished;
     private bool IsBusy => _cancellation is not null;
 
-    public MainWindow()
+    public MainWindow() : this(AppSettingsStore.DefaultPath) { }
+
+    public MainWindow(string settingsPath)
     {
+        _settingsPath = settingsPath;
+        _settings = AppSettingsStore.Load(settingsPath);
         InitializeComponent();
         DataContext = this;
+        UpdateSettingsSummary();
+        UpdateActions();
         Loaded += async (_, _) => { FitToVisibleWorkArea(); await RefreshEngineStatus(); };
         Activated += async (_, _) => await RefreshEngineStatus();
     }
@@ -51,7 +60,7 @@ public partial class MainWindow : Window
         {
             _enginePath = await Task.Run(CompressionService.FindGhostscript);
             EngineText.Text = _enginePath is null ? "○ Ghostscript requerido" : "● Motor de compresión listo";
-            EngineText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(_enginePath is null ? "#A05A25" : "#17634F"));
+            EngineText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(_enginePath is null ? "#9A6B34" : "#B74E21"));
             InstallEngineButton.Visibility = _enginePath is null && HasBundledInstaller() ? Visibility.Visible : Visibility.Collapsed;
         }
         catch (Exception ex) { StatusText.Text = $"No se pudo comprobar Ghostscript: {ex.Message}"; }
@@ -70,8 +79,76 @@ public partial class MainWindow : Window
 
     private void PickButton_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Filter = "Archivos PDF|*.pdf", Title = "Selecciona uno o varios PDFs", Multiselect = true };
-        if (dialog.ShowDialog(this) == true) AddFiles(dialog.FileNames);
+        if (IsBusy) return;
+        if (AskSelectionMode() is { } multiple) ChooseFiles(multiple);
+    }
+
+    private bool? AskSelectionMode()
+    {
+        var choice = new SelectionModeWindow { Owner = this };
+        return choice.ShowDialog() == true ? choice.MultipleFiles : null;
+    }
+
+    private void SingleFile_Click(object sender, RoutedEventArgs e) => ChooseFiles(false);
+    private void MultipleFiles_Click(object sender, RoutedEventArgs e) => ChooseFiles(true);
+    private void ChooseFiles(bool multiple)
+    {
+        if (IsBusy) return;
+        var dialog = new OpenFileDialog
+        {
+            Filter = "Archivos PDF|*.pdf", Multiselect = multiple,
+            Title = multiple ? "Selecciona varios PDFs" : "Selecciona un PDF"
+        };
+        if (dialog.ShowDialog(this) == true) ApplyFileSelection(dialog.FileNames, multiple);
+    }
+
+    private void ApplyFileSelection(IEnumerable<string> paths, bool multiple)
+    {
+        if (IsBusy) return;
+        var files = paths.ToArray();
+        var valid = files.Where(path => File.Exists(path) && string.Equals(Path.GetExtension(path), ".pdf", StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (!multiple && valid.Length != 1)
+        { StatusText.Text = "En modo Un archivo debes seleccionar un solo PDF. Elige Varios archivos para trabajar con un lote."; return; }
+        if (valid.Length == 0) { StatusText.Text = "No se encontraron archivos PDF accesibles."; return; }
+        if (!multiple) Jobs.Clear();
+        _multipleFiles = multiple;
+        AddFiles(files);
+        if (Jobs.Count > 0) FilesGrid.SelectedItem = Jobs[0];
+    }
+
+    private void OpenCommand_Executed(object sender, ExecutedRoutedEventArgs e) => PickButton_Click(sender, e);
+    private void OpenCommand_CanExecute(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = !IsBusy;
+    private void Exit_Click(object sender, RoutedEventArgs e) => Close();
+    private void About_Click(object sender, RoutedEventArgs e) => MessageBox.Show(this,
+        "FGJE COMPRESS PDF\nCompresión local de documentos PDF.\n\nArchivo: abrir uno o varios documentos.\nConfiguración: calidad y carpeta de resultados.\n\nLos originales se conservan.",
+        "Acerca de", MessageBoxButton.OK, MessageBoxImage.Information);
+
+    private void Settings_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsBusy) return;
+        var dialog = new SettingsWindow(_settings) { Owner = this };
+        if (dialog.ShowDialog() == true) ApplySettings(dialog.Settings);
+    }
+
+    private bool ApplySettings(AppSettings settings)
+    {
+        if (IsBusy) return false;
+        try
+        {
+            AppSettingsStore.Save(_settingsPath, settings);
+            _settings = settings;
+            UpdateSettingsSummary();
+            StatusText.Text = "Configuración guardada. Se aplicará a los documentos pendientes.";
+            UpdateActions();
+            return true;
+        }
+        catch (Exception ex) { StatusText.Text = $"No se pudo guardar la configuración: {ex.Message}"; return false; }
+    }
+
+    private void UpdateSettingsSummary()
+    {
+        SettingsSummary.Text = $"{_settings.ProfileName} · {_settings.DestinationLabel}";
+        SettingsSummary.ToolTip = SettingsSummary.Text;
     }
 
     private void AddFiles(IEnumerable<string> paths)
@@ -106,7 +183,10 @@ public partial class MainWindow : Window
     private void Window_Drop(object sender, DragEventArgs e)
     {
         e.Handled = true;
-        if (!IsBusy && e.Data.GetData(DataFormats.FileDrop) is string[] paths) AddFiles(paths);
+        if (IsBusy || e.Data.GetData(DataFormats.FileDrop) is not string[] paths) return;
+        var multiple = _multipleFiles;
+        if (multiple is null || (multiple == false && paths.Length > 1)) multiple = AskSelectionMode();
+        if (multiple is { } mode) ApplyFileSelection(paths, mode);
     }
 
     private void RemoveButton_Click(object sender, RoutedEventArgs e)
@@ -120,7 +200,8 @@ public partial class MainWindow : Window
     {
         if (IsBusy) return;
         Jobs.Clear();
-        BatchProgress.Visibility = Visibility.Collapsed;
+        _multipleFiles = null;
+        BatchProgressPanel.Visibility = Visibility.Collapsed;
         StatusText.Text = "Lista vacía. Los archivos guardados se conservan.";
         UpdateActions();
     }
@@ -140,34 +221,16 @@ public partial class MainWindow : Window
             : "Los originales se conservan. Cada resultado tendrá el sufijo -comprimido.";
     }
 
-    private void Destination_Changed(object sender, RoutedEventArgs e)
-    {
-        if (DestinationText is null) return;
-        DestinationText.Text = CustomDestination.IsChecked == true
-            ? _destination ?? "Elige una carpeta antes de comprimir."
-            : "Se guardarán junto a los originales.";
-        UpdateActions();
-    }
-
-    private void ChooseDestination_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new OpenFolderDialog { Title = "Elige dónde guardar los PDFs comprimidos", Multiselect = false };
-        if (dialog.ShowDialog(this) != true) return;
-        _destination = dialog.FolderName;
-        CustomDestination.IsChecked = true;
-        Destination_Changed(sender, e);
-    }
-
     private async void CompressButton_Click(object sender, RoutedEventArgs e)
     {
         if (IsBusy || _enginePath is null) return;
         var pending = Jobs.Where(job => job.NeedsProcessing).ToArray();
         if (pending.Length == 0) return;
-        var destination = CustomDestination.IsChecked == true ? _destination : null;
-        if (CustomDestination.IsChecked == true && (destination is null || !Directory.Exists(destination)))
-        { StatusText.Text = "Elige una carpeta de destino válida."; return; }
+        var destination = _settings.OutputDirectory;
+        if (destination is not null && !Directory.Exists(destination))
+        { StatusText.Text = "La carpeta de resultados ya no existe. Elige otra en Configuración."; return; }
 
-        var profile = Conservative.IsChecked == true ? "/printer" : Balanced.IsChecked == true ? "/ebook" : "/screen";
+        var profile = _settings.Profile;
         using var cancellation = new CancellationTokenSource();
         _cancellation = cancellation;
         var service = new CompressionService(_enginePath);
@@ -175,9 +238,9 @@ public partial class MainWindow : Window
         var warnings = 0;
         var errors = 0;
         foreach (var job in pending) job.SetStatus("Pendiente");
-        BatchProgress.Maximum = pending.Length;
         BatchProgress.Value = 0;
-        BatchProgress.Visibility = Visibility.Visible;
+        BatchPercentText.Text = "0%";
+        BatchProgressPanel.Visibility = Visibility.Visible;
         CancelButton.Visibility = Visibility.Visible;
         CancelButton.IsEnabled = true;
         UpdateActions();
@@ -187,12 +250,20 @@ public partial class MainWindow : Window
             {
                 if (cancellation.IsCancellationRequested) break;
                 var job = pending[index];
+                var position = index;
                 job.SetStatus("Comprimiendo");
+                FilesGrid.ScrollIntoView(job);
                 StatusText.Text = $"Archivo {index + 1} de {pending.Length}: {job.Name}. Puedes cancelar el lote.";
                 ShowSelectedDetail();
                 try
                 {
-                    var result = await service.CompressAsync(job.InputPath, destination, profile, cancellation.Token);
+                    var progress = new Progress<CompressionProgress>(value =>
+                    {
+                        job.ReportProgress(value);
+                        if (_cancellation == cancellation && job.Status == "Comprimiendo" && value.Percent is { } percent)
+                            UpdateBatchProgress(position + percent / 100d, pending.Length);
+                    });
+                    var result = await service.CompressAsync(job.InputPath, destination, profile, cancellation.Token, progress);
                     job.Complete(result);
                     completed++;
                     if (!result.HasReduction) warnings++;
@@ -200,7 +271,8 @@ public partial class MainWindow : Window
                 catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
                 { job.SetStatus("Cancelado", "Se eliminó la salida incompleta. El original se conserva."); break; }
                 catch (Exception ex) { job.SetStatus("Error", ex.Message); errors++; }
-                BatchProgress.Value = index + 1;
+                UpdateBatchProgress(index + 1, pending.Length);
+                UpdateActions();
                 ShowSelectedDetail();
             }
         }
@@ -218,6 +290,13 @@ public partial class MainWindow : Window
             ShowSelectedDetail();
             if (_closeWhenFinished) Close();
         }
+    }
+
+    private void UpdateBatchProgress(double completed, int total)
+    {
+        var value = Math.Clamp(completed * 100d / total, 0, 100);
+        BatchProgress.Value = value;
+        BatchPercentText.Text = $"{(int)value}%";
     }
 
     private void CancelButton_Click(object sender, RoutedEventArgs e)
@@ -240,15 +319,43 @@ public partial class MainWindow : Window
     {
         if (CompressButton is null || FilesGrid is null) return;
         SelectionPanel.IsEnabled = !IsBusy;
-        SettingsPanel.IsEnabled = !IsBusy;
+        EmptyState.IsEnabled = !IsBusy;
+        ConfigMenu.IsEnabled = !IsBusy;
+        SettingsButton.IsEnabled = !IsBusy;
+        AddFilesMenuItem.IsEnabled = !IsBusy;
         InstallEngineButton.IsEnabled = !IsBusy;
         RemoveButton.IsEnabled = !IsBusy && FilesGrid.SelectedItems.Count > 0;
+        RemoveMenuItem.IsEnabled = RemoveButton.IsEnabled;
         ClearButton.IsEnabled = !IsBusy && Jobs.Count > 0;
         var pending = Jobs.Count(job => job.NeedsProcessing);
-        QueueText.Text = $"{Jobs.Count} PDF(s) · {pending} pendiente(s)";
-        CompressButton.IsEnabled = !IsBusy && _enginePath is not null && pending > 0
-            && (CustomDestination.IsChecked != true || _destination is not null);
-        CompressButton.Content = $"Comprimir pendientes ({pending})";
+        QueueText.Text = $"{Jobs.Count} documento(s) · {pending} pendiente(s)";
+        ModeText.Text = _multipleFiles switch { true => "Varios archivos", false => "Un archivo", null => "Documentos" };
+        EmptyState.Visibility = Jobs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        FilesGrid.Visibility = Jobs.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        DetailsPanel.Visibility = FilesGrid.Visibility;
+        UpdateLayoutDensity();
+        CompressButton.IsEnabled = !IsBusy && _enginePath is not null && pending > 0;
+        CompressButton.Content = IsBusy ? "Comprimiendo…" : pending > 1 ? $"Comprimir ({pending})" : "Comprimir PDF";
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void Window_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateLayoutDensity();
+    private void UpdateLayoutDensity()
+    {
+        if (OriginalColumn is null || DetailsPanel is null || HeaderPanel is null) return;
+        var narrow = ActualWidth is > 0 and < 820;
+        OriginalColumn.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+        ResultColumn.Visibility = OriginalColumn.Visibility;
+        FilesGrid.Tag = narrow;
+        var shortWindow = ActualHeight is > 0 and < 570;
+        DetailsPanel.Visibility = Jobs.Count > 0 && !shortWindow ? Visibility.Visible : Visibility.Collapsed;
+        HeaderPanel.Margin = shortWindow ? new Thickness(16, 8, 16, 8) : new Thickness(24, 20, 24, 18);
+        var margin = shortWindow ? new Thickness(16, 0, 16, 10) : new Thickness(24, 0, 24, 12);
+        DocumentToolbar.Margin = DocumentsPanel.Margin = FooterPanel.Margin = margin;
+        SettingsSummary.Visibility = shortWindow ? Visibility.Collapsed : Visibility.Visible;
+        FilesGrid.RowHeight = shortWindow ? 64 : 76;
+        StatusText.MaxHeight = shortWindow ? 30 : 49;
+        FooterPanel.Padding = shortWindow ? new Thickness(12, 10, 12, 10) : new Thickness(16, 13, 16, 13);
     }
 
     private void RevealButton_Click(object sender, RoutedEventArgs e)

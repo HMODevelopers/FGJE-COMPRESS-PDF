@@ -1,7 +1,10 @@
 using System.Diagnostics;
 using System.IO;
+using System.Text.RegularExpressions;
 
 namespace ComprimePDF;
+
+public sealed record CompressionProgress(int? Percent, string Stage);
 
 public sealed record CompressionResult(string OutputPath, long Before, long After)
 {
@@ -20,11 +23,12 @@ public sealed record CompressionResult(string OutputPath, long Before, long Afte
 public sealed class CompressionService(string enginePath)
 {
     public async Task<CompressionResult> CompressAsync(string inputPath, string? destination,
-        string profile, CancellationToken cancellationToken)
+        string profile, CancellationToken cancellationToken, IProgress<CompressionProgress>? progress = null)
     {
         if (profile is not ("/printer" or "/ebook" or "/screen"))
             throw new ArgumentException("Nivel de compresión desconocido.", nameof(profile));
         cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report(new(null, "Preparando documento…"));
         await ValidatePdfAsync(inputPath, cancellationToken);
         var before = new FileInfo(inputPath).Length;
         var directory = destination ?? Path.GetDirectoryName(Path.GetFullPath(inputPath))!;
@@ -40,7 +44,7 @@ public sealed class CompressionService(string enginePath)
             };
             foreach (var argument in new[]
             {
-                "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dQUIET", "-sDEVICE=pdfwrite",
+                "-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pdfwrite",
                 "-dCompatibilityLevel=1.4", $"-dPDFSETTINGS={profile}",
                 "-dDetectDuplicateImages=true", "-dCompressFonts=true", $"-sOutputFile={output}",
                 "-f", Path.GetFullPath(inputPath)
@@ -49,7 +53,7 @@ public sealed class CompressionService(string enginePath)
             using var process = Process.Start(start) ?? throw new InvalidOperationException("No se pudo iniciar Ghostscript.");
             // Drain both pipes concurrently: large error messages must not block cancellation.
             var errorTask = process.StandardError.ReadToEndAsync();
-            var outputTask = process.StandardOutput.ReadToEndAsync();
+            var outputTask = ReadProgressAsync(process.StandardOutput, progress);
             try
             {
                 await process.WaitForExitAsync(cancellationToken);
@@ -69,16 +73,42 @@ public sealed class CompressionService(string enginePath)
                 throw new InvalidOperationException(string.IsNullOrWhiteSpace(error)
                     ? "No se pudo comprimir este PDF. Puede estar dañado o protegido."
                     : $"Ghostscript no pudo procesar este PDF: {error.Trim()}");
+            progress?.Report(new(95, "Guardando y verificando…"));
             await ValidatePdfAsync(output, cancellationToken);
             var result = new CompressionResult(output, before, new FileInfo(output).Length);
             cancellationToken.ThrowIfCancellationRequested();
             completed = true;
+            progress?.Report(new(100, "Guardado"));
             return result;
         }
         finally
         {
             // Only delete the file reserved by this operation, never an existing document.
             if (!completed && File.Exists(output)) File.Delete(output);
+        }
+    }
+
+    private static async Task ReadProgressAsync(StreamReader reader, IProgress<CompressionProgress>? progress)
+    {
+        var first = 1;
+        var total = 0;
+        while (await reader.ReadLineAsync() is { } line)
+        {
+            var range = Regex.Match(line, @"^Processing pages (\d+) through (\d+)\.", RegexOptions.CultureInvariant);
+            if (range.Success && int.TryParse(range.Groups[1].Value, out first)
+                && int.TryParse(range.Groups[2].Value, out var last))
+            {
+                total = Math.Max(0, last - first + 1);
+                progress?.Report(new(0, "Iniciando compresión…"));
+                continue;
+            }
+            var page = Regex.Match(line, @"^Page\s+(\d+)\s*$", RegexOptions.CultureInvariant);
+            if (total > 0 && page.Success && int.TryParse(page.Groups[1].Value, out var number))
+            {
+                // Ghostscript announces a page before processing it. Only previous pages are complete.
+                var finished = Math.Clamp(number - first, 0, total);
+                progress?.Report(new((int)(90d * finished / total), $"Procesando página {finished + 1} de {total}"));
+            }
         }
     }
 
